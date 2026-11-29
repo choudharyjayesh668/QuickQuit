@@ -108,8 +108,8 @@ cd QuickQuit
 
 ### Option 3: npm
 
-> [!IMPORTANT]
-> **Not on the npm registry yet.** The package is ready, but the maintainer has not published it. Until it is published, `npm install -g quickquit` will not find it. Use Option 1 or 2, or install the package from a clone of this repository as shown under [Examples](#examples).
+> [!NOTE]
+> QuickQuit is available on npm. Install it using `npm install -g quickquit`.
 
 ```sh
 npm install -g quickquit
@@ -244,7 +244,7 @@ quickquit status
 ```
 
 ```text
-App:          /Applications/QuickQuit.app (version 1.0.1)
+App:          /Applications/QuickQuit.app (version 1.1.0)
 LaunchAgent:  loaded (starts at login, reopens after it exits)
 Running:      yes
 ```
