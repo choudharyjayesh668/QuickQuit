@@ -4,9 +4,10 @@ DerivedData/
 .build/
 .swiftpm/
 
-# npm (QuickQuit has no npm dependencies; these guard against accidents)
+# Node and Bun package-manager artifacts (QuickQuit has no external dependencies)
 node_modules/
 npm-debug.log*
+bun-debug.log*
 *.tgz
 
 # macOS and editor files

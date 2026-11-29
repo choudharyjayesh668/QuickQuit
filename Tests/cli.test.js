@@ -1,7 +1,7 @@
 'use strict';
 
 // Unit tests for the quickquit command and the npm postinstall step.
-// Run with: npm run test:cli
+// Run with: bun test Tests/cli.test.js or node --test Tests/cli.test.js
 // Every system call is replaced by a fake, so these tests never build,
 // install, launch, or remove anything, and they run on any operating system.
 
