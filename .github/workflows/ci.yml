@@ -4,6 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
+    # A PR that only touches these files reaches no code, so it skips CI.
+    # A PR that also touches any other file runs every job; main always runs everything.
+    paths-ignore:
+      - '**.md'
+      - 'assets/**'
+      - 'LICENSE'
+      - 'CITATION.cff'
+      - '.editorconfig'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
+      - '.github/release.yml'
+      - '.github/dependabot.yml'
   workflow_dispatch:
 
 permissions:
@@ -92,10 +104,7 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v7
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
+      # Uses the runner's Homebrew Node: its global folder belongs to the runner user, so no sudo.
       - name: Pack the npm package
         run: npm pack
       - name: Install globally from the tarball
