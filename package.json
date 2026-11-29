@@ -40,10 +40,10 @@
   ],
   "scripts": {
     "build": "./build.sh",
-    "test": "npm run test:swift && npm run test:cli",
+    "test": "bun run test:swift && bun run test:cli",
     "test:swift": "./test.sh",
-    "test:cli": "node --test Tests/cli.test.js",
+    "test:cli": "bun test Tests/cli.test.js",
     "postinstall": "node scripts/postinstall.js",
-    "prepublishOnly": "npm test"
+    "prepublishOnly": "bun run test"
   }
 }
