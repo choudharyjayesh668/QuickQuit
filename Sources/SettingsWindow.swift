@@ -90,10 +90,8 @@ final class SettingsWindowController: NSWindowController {
                               target: self, action: #selector(toggleFinder(_:)))
         finder.state = FinderWindows.isEnabled ? .on : .off
         finder.toolTip = "Finder keeps running; only its windows close. The first time, macOS asks you to let QuickQuit control Finder."
-        let updates = NSButton(checkboxWithTitle: "Check for updates automatically",
-                               target: self, action: #selector(toggleUpdates(_:)))
-        updates.state = UpdateCheck.isEnabled ? .on : .off
-        updates.toolTip = "Once a day, QuickQuit reads its latest version number from GitHub. Nothing is sent about you."
+        let updates = NSButton(title: "Check for Updates…", target: self, action: #selector(checkForUpdates))
+        updates.toolTip = "Compares this copy with the newest version on GitHub, and offers to install it."
 
         let root = NSStackView(views: [title, subtitle, search, panel, count, finder, updates])
         root.orientation = .vertical
@@ -123,9 +121,8 @@ final class SettingsWindowController: NSWindowController {
         FinderWindows.isEnabled = box.state == .on
     }
 
-    @objc private func toggleUpdates(_ box: NSButton) {
-        UpdateCheck.isEnabled = box.state == .on
-        UpdateCheck.checkIfEnabled() // check right away when turned on
+    @objc private func checkForUpdates() {
+        UpdateCheck.checkNow()
     }
 
     /// Hides rows that don't match; never re-sorts, so a row doesn't jump when you check it.

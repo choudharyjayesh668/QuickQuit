@@ -51,7 +51,7 @@ At the end of a work session you may have a dozen apps open. macOS has no built-
 - Registers **Control+Shift+Q** as a global keyboard shortcut.
 - Starts at login and reopens itself if it exits, using a macOS LaunchAgent.
 - If another app already uses the shortcut, shows one alert, keeps running, and retries every 30 seconds.
-- No analytics, and no network requests unless you turn on the [update check](#updating). Needs no Accessibility or Input Monitoring permission.
+- No analytics, and no network requests unless you click [Check for Updates…](#updating). Needs no Accessibility or Input Monitoring permission.
 - A Keep Open list of apps that the shortcut never quits, set from the Dock menu or the settings window.
 - Optionally [closes Finder's windows](#close-finder-windows) too. Finder itself keeps running.
 - Installs without `sudo`.
@@ -160,7 +160,9 @@ With npm, the files of the package itself (the `quickquit` command and the sourc
 | Terminal | `git pull`, then `./Install\ QuickQuit.command` |
 | ZIP download | Download the ZIP again and double-click **Install QuickQuit.command** |
 
-To be told when a new version is out, open QuickQuit's settings (click its Dock icon) and turn on **Check for updates automatically**. It is off by default. When a newer version is on GitHub, QuickQuit shows an alert: **Update** opens this section, **Skip This Version** stops alerts for that version, and **Later** asks again at the next daily check. QuickQuit never downloads or installs anything by itself.
+**From QuickQuit itself:** open its settings (click its Dock icon) and click **Check for Updates…**. QuickQuit compares the commit it was built from with the newest commit on this repository's `main` branch. If `main` has changed, **Install** downloads that commit, builds it on your Mac with the same installer, and restarts QuickQuit, in about a minute. Your Keep Open list and settings stay. If the build fails, QuickQuit keeps running the version you had and offers to show the log. QuickQuit never checks by itself.
+
+This installs whatever is on `main`, which can be newer than the latest npm release. A copy installed with npm, or from a ZIP download, doesn't know which commit it was built from, so the first check always offers an update.
 
 Updating runs the installation steps above again: the old app is stopped and replaced by the new build, and the LaunchAgent is rewritten. With npm, run `quickquit install` afterwards if npm skipped the setup step.
 
@@ -204,7 +206,7 @@ Things to know:
 Apps on the Keep Open list are never asked to quit. Changes take effect on the next press; nothing needs restarting.
 
 - **Dock menu:** right-click QuickQuit in the Dock and click an open app to add or remove its checkmark.
-- **Settings window:** click QuickQuit's Dock icon, choose **Settings…** from its Dock menu, or press **Command+,** while QuickQuit is active. Search for any installed app and check it. The same window has the opt-in [update check](#updating).
+- **Settings window:** click QuickQuit's Dock icon, choose **Settings…** from its Dock menu, or press **Command+,** while QuickQuit is active. Search for any installed app and check it. The same window has [Check for Updates…](#updating).
 - **Terminal:** the list is stored as bundle identifiers, so it can be scripted:
 
   ```sh
@@ -314,7 +316,7 @@ QuickQuit/
 │   ├── KeepOpen.swift           The Keep Open list and the apps you can choose from
 │   ├── FinderWindows.swift      Optional closing of Finder's windows (off by default)
 │   ├── SettingsWindow.swift     Settings window for the Keep Open list and the two opt-in settings
-│   └── UpdateCheck.swift        Optional check for a newer version on GitHub (off by default)
+│   └── UpdateCheck.swift        Check for Updates…: compares with GitHub's main and installs it
 ├── scripts/
 │   ├── install.sh               Builds, installs, and sets up the LaunchAgent
 │   ├── uninstall.sh             Removes the app and the LaunchAgent
@@ -326,7 +328,7 @@ QuickQuit/
 ├── Tools/
 │   └── create-icns.swift        Packs the icon images into QuickQuit.icns
 ├── Tests/
-│   ├── main.swift               Unit tests for the quit policy and version comparison
+│   ├── main.swift               Unit tests for the quit policy
 │   ├── cli.test.js              Unit tests for the command and the postinstall step
 │   └── finder-windows.e2e.sh    End-to-end test for closing Finder's windows
 ├── assets/readme/               Images used in this README
@@ -396,7 +398,8 @@ Still stuck? See [SUPPORT.md](SUPPORT.md).
 
 ## Security and privacy
 
-- QuickQuit has no analytics code. It makes no network requests unless you turn on **Check for updates automatically** in Settings (off by default). Then, at launch and once a day, it downloads this repository's `package.json` from `raw.githubusercontent.com` to read the latest version number. Nothing about you or your Mac is sent beyond what any web request carries, such as your IP address.
+- QuickQuit has no analytics code. It makes no network requests until you click **Check for Updates…** in Settings. Then it asks `api.github.com` for the newest commit on this repository's `main` branch. Nothing about you or your Mac is sent beyond what any web request carries, such as your IP address.
+- If you then click **Install**, QuickQuit downloads that commit's source code from `codeload.github.com` over HTTPS, and runs its `scripts/install.sh`, which builds and installs it as your user. That runs whatever code is on `main`, the same as installing from a fresh clone, so only use it if you trust this repository.
 - QuickQuit reads the list of running apps locally and sends them normal quit requests. The settings window also reads the names and icons of the apps in your Applications folders; the Keep Open list stays in QuickQuit's local preferences.
 - It does not request Accessibility or Input Monitoring access, and nothing it does needs `sudo`.
 - If you turn on **Also close Finder windows** in Settings (off by default), QuickQuit sends Finder one Apple Event, "close every window", each time you press the shortcut. macOS asks for your permission (Automation) the first time. QuickQuit sends Finder nothing else and controls no other app this way.

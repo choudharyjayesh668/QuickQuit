@@ -20,6 +20,10 @@ fi
 
 # package.json is the single source of truth for the version number.
 VERSION="$(plutil -extract version raw -o - package.json)"
+# The commit being built, which Check for Updates compares with GitHub's main branch.
+# The in-app updater passes it in; a git checkout knows its own; otherwise it stays empty.
+COMMIT="${QUICKQUIT_COMMIT:-}"
+if [ -z "$COMMIT" ] && [ -e .git ]; then COMMIT="$(git rev-parse HEAD 2>/dev/null || true)"; fi
 MIN_MACOS="13.0"
 
 BUILD_DIR="${QUICKQUIT_BUILD_DIR:-build}"
@@ -59,6 +63,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
     <key>CFBundleVersion</key><string>$VERSION</string>
+    <key>QuickQuitCommit</key><string>$COMMIT</string>
     <key>CFBundleIconFile</key><string>QuickQuit</string>
     <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
