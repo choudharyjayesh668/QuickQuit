@@ -27,16 +27,20 @@ enum KeepOpen {
                 .filter { $0.hasSuffix(".app") }
                 .map { URL(fileURLWithPath: dir).appendingPathComponent($0) }
         }
-        urls += NSWorkspace.shared.runningApplications
+        let running = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular }
             .compactMap(\.bundleURL)
+        urls += running
+        let runningPaths = Set(running.map(\.path))
 
         var byID: [String: AppEntry] = [:]
         for url in urls {
             guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier, byID[id] == nil,
                   id != Bundle.main.bundleIdentifier, !excludedBundleIDs.contains(id),
-                  // Menu bar and background-only apps are never asked to quit anyway.
-                  !flag(bundle, "LSUIElement"), !flag(bundle, "LSBackgroundOnly")
+                  // Menu bar and background-only apps are never asked to quit anyway, unless they
+                  // are running as Dock apps (Electron apps like Wispr Flow set LSUIElement, then show a Dock icon).
+                  runningPaths.contains(url.path)
+                    || (!flag(bundle, "LSUIElement") && !flag(bundle, "LSBackgroundOnly"))
             else { continue }
             let name = fm.displayName(atPath: url.path)
             byID[id] = AppEntry(id: id,
