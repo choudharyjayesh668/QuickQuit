@@ -8,13 +8,15 @@ let launchedByAgent = CommandLine.arguments.contains("--launch-agent")
 @MainActor
 func quitOtherApps() {
     let me = NSRunningApplication.current
+    let kept = KeepOpen.load() // read on every press, so changes apply without a restart
     for app in NSWorkspace.shared.runningApplications {
         // Which apps qualify is decided in QuitPolicy.swift.
         guard shouldAskToQuit(activationPolicy: app.activationPolicy,
                               processIdentifier: app.processIdentifier,
                               bundleIdentifier: app.bundleIdentifier,
                               ownProcessIdentifier: me.processIdentifier,
-                              ownBundleIdentifier: me.bundleIdentifier)
+                              ownBundleIdentifier: me.bundleIdentifier,
+                              keptOpenBundleIDs: kept)
         else { continue }
         // Graceful quit: same as choosing "Quit" in the app. Apps with
         // unsaved work show their usual save prompt. Never force-quit.
@@ -28,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var handlerInstalled = false
     private var retryTimer: Timer?
     private var terminateObserver: NSObjectProtocol?
+    private var settings: SettingsWindowController?
 
     /// Remembered across relaunches so a failing shortcut alerts only once,
     /// not every time macOS restarts QuickQuit.
@@ -111,9 +114,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.runModal()
     }
 
-    /// Minimal menu so Command+Q quits QuickQuit when it is the active app.
+    /// Clicking QuickQuit's Dock icon opens Settings.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showSettings()
+        return true
+    }
+
+    /// Right-click menu on the Dock icon: toggle Keep Open for running apps.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        menu.addItem(NSMenuItem(title: "Keep Open", action: nil, keyEquivalent: "")) // disabled header
+        let me = NSRunningApplication.current
+        let kept = KeepOpen.load()
+        let apps = NSWorkspace.shared.runningApplications.filter {
+            $0.bundleIdentifier != nil
+                && shouldAskToQuit(activationPolicy: $0.activationPolicy,
+                                   processIdentifier: $0.processIdentifier,
+                                   bundleIdentifier: $0.bundleIdentifier,
+                                   ownProcessIdentifier: me.processIdentifier,
+                                   ownBundleIdentifier: me.bundleIdentifier,
+                                   keptOpenBundleIDs: [])
+        }
+        for app in apps.sorted(by: { ($0.localizedName ?? "") < ($1.localizedName ?? "") }) {
+            let id = app.bundleIdentifier!
+            let item = NSMenuItem(title: app.localizedName ?? id,
+                                  action: #selector(toggleKeepOpen(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = id
+            item.state = kept.contains(id) ? .on : .off
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let settings = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: "")
+        settings.target = self
+        menu.addItem(settings)
+        return menu
+    }
+
+    @objc private func toggleKeepOpen(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? String else { return }
+        KeepOpen.set(id, kept: item.state != .on)
+    }
+
+    @objc func showSettings() {
+        if settings?.window?.isVisible != true { // rebuilt on each open so the app list is fresh
+            settings = SettingsWindowController(apps: KeepOpen.catalog())
+            settings?.window?.center()
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        settings?.showWindow(nil)
+    }
+
+    /// Minimal menu: Command+, opens Settings and Command+Q quits QuickQuit when it is the active app.
     private func buildMenu() {
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit QuickQuit",
                         action: #selector(NSApplication.terminate(_:)),
                         keyEquivalent: "q")

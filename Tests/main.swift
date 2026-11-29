@@ -18,12 +18,14 @@ func expect(_ actual: Bool, _ expected: Bool, _ name: String, line: UInt = #line
 }
 
 /// Describes another running app as seen by an installed QuickQuit.
-func asks(_ policy: NSApplication.ActivationPolicy, pid: pid_t = 200, bundleID: String?) -> Bool {
+func asks(_ policy: NSApplication.ActivationPolicy, pid: pid_t = 200, bundleID: String?,
+          kept: Set<String> = []) -> Bool {
     shouldAskToQuit(activationPolicy: policy,
                     processIdentifier: pid,
                     bundleIdentifier: bundleID,
                     ownProcessIdentifier: ownPID,
-                    ownBundleIdentifier: ownBundleID)
+                    ownBundleIdentifier: ownBundleID,
+                    keptOpenBundleIDs: kept)
 }
 
 expect(asks(.regular, bundleID: "com.apple.Safari"), true,
@@ -47,15 +49,25 @@ for bundleID in ["com.apple.finder", "com.apple.loginwindow", "com.apple.dock",
     expect(asks(.regular, bundleID: bundleID), false, "\(bundleID) is never asked to quit")
 }
 
+// The user's Keep Open list.
+expect(asks(.regular, bundleID: "com.spotify.client", kept: ["com.spotify.client"]), false,
+       "app on the Keep Open list is left alone")
+expect(asks(.regular, bundleID: "com.apple.Safari", kept: ["com.spotify.client"]), true,
+       "app not on the Keep Open list is still asked to quit")
+expect(asks(.regular, bundleID: "com.apple.Safari", kept: []), true,
+       "empty Keep Open list changes nothing")
+expect(asks(.regular, bundleID: nil, kept: [""]), true,
+       "app without a bundle identifier never matches the Keep Open list")
+
 // When QuickQuit runs as a bare executable it has no bundle identifier. Apps
 // that also have none are then indistinguishable from another copy and skipped.
 expect(shouldAskToQuit(activationPolicy: .regular, processIdentifier: 200,
                        bundleIdentifier: nil, ownProcessIdentifier: ownPID,
-                       ownBundleIdentifier: nil), false,
+                       ownBundleIdentifier: nil, keptOpenBundleIDs: []), false,
        "unbundled QuickQuit skips apps that have no bundle identifier")
 expect(shouldAskToQuit(activationPolicy: .regular, processIdentifier: 200,
                        bundleIdentifier: "com.apple.Safari", ownProcessIdentifier: ownPID,
-                       ownBundleIdentifier: nil), true,
+                       ownBundleIdentifier: nil, keptOpenBundleIDs: []), true,
        "unbundled QuickQuit still asks regular bundled apps to quit")
 
 if failures > 0 {

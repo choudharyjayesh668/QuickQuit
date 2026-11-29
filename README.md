@@ -43,6 +43,7 @@ At the end of a work session you may have a dozen apps open. macOS has no built-
 | Apps with unsaved changes | Show their usual save prompt. You can save, discard, or cancel |
 | Finder, the Dock, SystemUIServer, loginwindow, QuickQuit | Never asked to quit |
 | Menu bar utilities and background helpers | Left alone |
+| Apps on your [Keep Open list](#keep-apps-open) | Left alone |
 
 ### Features
 
@@ -50,6 +51,7 @@ At the end of a work session you may have a dozen apps open. macOS has no built-
 - Starts at login and reopens itself if it exits, using a macOS LaunchAgent.
 - If another app already uses the shortcut, shows one alert, keeps running, and retries every 30 seconds.
 - Has no network code, no analytics, and needs no Accessibility or Input Monitoring permission.
+- A Keep Open list of apps that the shortcut never quits, set from the Dock menu or the settings window.
 - Installs without `sudo`.
 
 ## Supported platforms
@@ -60,7 +62,7 @@ At the end of a work session you may have a dozen apps open. macOS has no built-
 | macOS 13 (Ventura) or newer, Intel | Supported |
 | Windows, Linux | Not supported. The installers stop with a message and change nothing |
 
-QuickQuit is compiled with a macOS 13.0 deployment target. [GitHub Actions](.github/workflows/ci.yml) builds, tests, and installs it on macOS 15 (Apple silicon and Intel) and macOS 26 (Apple silicon). The automated checks never press the shortcut or quit real apps, and macOS 13 and 14 are not covered by CI.
+QuickQuit is compiled with a macOS 13.0 deployment target. [GitHub Actions](.github/workflows/ci.yml) builds, tests, and installs it on macOS 15 (Apple silicon and Intel) and macOS 26 (Apple silicon). The automated checks press the shortcut only once, on a throwaway CI runner, to check that apps on the Keep Open list stay open. macOS 13 and 14 are not covered by CI.
 
 ## Prerequisites
 
@@ -170,13 +172,13 @@ Both run [`scripts/uninstall.sh`](scripts/uninstall.sh), which:
 2. Deletes `~/Library/LaunchAgents/local.quickquit.QuickQuit.plist`.
 3. Quits QuickQuit.
 4. Deletes `QuickQuit.app` from `/Applications` and `~/Applications`.
-5. Deletes QuickQuit's one saved preference.
+5. Deletes QuickQuit's saved preferences, including the Keep Open list.
 
 **With npm, run `quickquit uninstall` first.** npm does not run any script when a package is removed, so `npm uninstall -g quickquit` on its own removes only the `quickquit` command and leaves the app installed and running. If you already removed the package, either reinstall it and run `quickquit uninstall`, or use **Uninstall QuickQuit.command** from this repository.
 
 ## Setup
 
-QuickQuit needs no configuration and asks for no permissions. After installation it is already running: look for its icon in the Dock.
+QuickQuit needs no configuration and asks for no permissions. Optionally, choose apps it should [keep open](#keep-apps-open). After installation it is already running: look for its icon in the Dock.
 
 If you added QuickQuit under **System Settings → General → Login Items** yourself, remove that entry. The LaunchAgent already handles startup.
 
@@ -188,15 +190,29 @@ If you added QuickQuit under **System Settings → General → Login Items** you
 
 Things to know:
 
-- QuickQuit has no window. It appears in the Dock while it is running.
+- QuickQuit appears in the Dock while it is running. Its only window is the settings window.
 - The shortcut only works while QuickQuit is running.
 - An app can refuse or cancel a quit request. QuickQuit does not override that.
+
+### Keep apps open
+
+Apps on the Keep Open list are never asked to quit. Changes take effect on the next press; nothing needs restarting.
+
+- **Dock menu:** right-click QuickQuit in the Dock and click an open app to add or remove its checkmark.
+- **Settings window:** click QuickQuit's Dock icon, choose **Settings…** from its Dock menu, or press **Command+,** while QuickQuit is active. Search for any installed app and check it.
+- **Terminal:** the list is stored as bundle identifiers, so it can be scripted:
+
+  ```sh
+  defaults write local.quickquit.QuickQuit KeepOpenBundleIDs -array com.spotify.client com.apple.Terminal
+  defaults read local.quickquit.QuickQuit KeepOpenBundleIDs
+  ```
 
 ## Keyboard shortcuts
 
 | Shortcut | Where it works | What it does |
 | --- | --- | --- |
 | **Control+Shift+Q** | Everywhere | Asks every open Dock app to quit |
+| **Command+,** | While QuickQuit is the active app | Opens the settings window to choose apps to keep open |
 | **Command+Q** | While QuickQuit is the active app | Quits QuickQuit. The LaunchAgent reopens it within about 10 seconds |
 
 Control+Shift+Q follows the physical position of the Q key on a US keyboard. On other keyboard layouts that key may carry a different label. The shortcut cannot be changed without editing the source.
@@ -276,8 +292,10 @@ npm test
 ```text
 QuickQuit/
 ├── Sources/
-│   ├── main.swift               App: global shortcut, single-instance handling, alerts
-│   └── QuitPolicy.swift         Rules for which apps are asked to quit
+│   ├── main.swift               App: global shortcut, Dock menu, single-instance handling, alerts
+│   ├── QuitPolicy.swift         Rules for which apps are asked to quit
+│   ├── KeepOpen.swift           The Keep Open list and the apps you can choose from
+│   └── SettingsWindow.swift     Settings window for the Keep Open list
 ├── scripts/
 │   ├── install.sh               Builds, installs, and sets up the LaunchAgent
 │   ├── uninstall.sh             Removes the app and the LaunchAgent
@@ -358,7 +376,7 @@ Still stuck? See [SUPPORT.md](SUPPORT.md).
 
 ## Security and privacy
 
-- QuickQuit has no network or analytics code. It reads the list of running apps locally and sends them normal quit requests.
+- QuickQuit has no network or analytics code. It reads the list of running apps locally and sends them normal quit requests. The settings window also reads the names and icons of the apps in your Applications folders; the Keep Open list stays in QuickQuit's local preferences.
 - It does not request Accessibility or Input Monitoring access, and nothing it does needs `sudo`.
 - Every installer compiles the app on your Mac. The result is ad-hoc signed and not notarized, so only install it from source you trust.
 - The npm package runs a `postinstall` script. For a global install on macOS it does exactly what is listed under [What installation does](#what-installation-does). For any other kind of install it does nothing. Set `QUICKQUIT_SKIP_POSTINSTALL=1` or use `--ignore-scripts` to turn it off.

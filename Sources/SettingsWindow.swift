@@ -1,0 +1,136 @@
+// Settings window: search installed apps and check the ones Control+Shift+Q should keep open.
+// Plain AppKit: SwiftUI's @State needs Xcode's macro plugins, and QuickQuit builds with the
+// Command Line Tools alone.
+import AppKit
+
+@MainActor
+final class SettingsWindowController: NSWindowController {
+    private let search = NSSearchField()
+    private let rows = FlippedStackView()
+    private let empty = NSTextField(labelWithString: "")
+    private let count = NSTextField(labelWithString: "")
+
+    init(apps: [AppEntry]) {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 560),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                              backing: .buffered, defer: false)
+        window.title = "QuickQuit"
+        window.contentMinSize = NSSize(width: 360, height: 400)
+        window.isReleasedWhenClosed = false
+        super.init(window: window)
+
+        let kept = KeepOpen.load()
+        rows.orientation = .vertical
+        rows.alignment = .leading
+        rows.spacing = 6
+        rows.edgeInsets = NSEdgeInsets(top: 10, left: 12, bottom: 10, right: 12)
+        for app in apps {
+            let box = NSButton(checkboxWithTitle: app.name, target: self, action: #selector(toggle(_:)))
+            box.identifier = NSUserInterfaceItemIdentifier(app.id)
+            box.state = kept.contains(app.id) ? .on : .off
+            // The icon goes in the title: a checkbox's own image *is* the checkmark box.
+            let icon = NSTextAttachment()
+            icon.image = app.icon
+            icon.bounds = NSRect(x: 0, y: -5, width: 20, height: 20)
+            let title = NSMutableAttributedString(attachment: icon)
+            title.append(NSAttributedString(string: "  " + app.name))
+            title.addAttribute(.font, value: NSFont.systemFont(ofSize: NSFont.systemFontSize),
+                               range: NSRange(location: 0, length: title.length))
+            box.attributedTitle = title
+            box.toolTip = app.id
+            rows.addArrangedSubview(box)
+        }
+
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.documentView = rows
+        rows.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            rows.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            rows.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            rows.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
+        ])
+
+        empty.textColor = .secondaryLabelColor
+        empty.isHidden = true
+
+        // One quiet rounded panel holds the list; NSBox keeps its colors right in dark mode.
+        let panel = NSBox()
+        panel.boxType = .custom
+        panel.cornerRadius = 10
+        panel.borderColor = .separatorColor
+        panel.fillColor = .controlBackgroundColor
+        panel.contentViewMargins = .zero
+        for view in [scroll, empty] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            panel.contentView?.addSubview(view)
+        }
+        let content = panel.contentView!
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: content.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            empty.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            empty.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+        ])
+
+        let title = NSTextField(labelWithString: "Keep apps open")
+        title.font = .systemFont(ofSize: 20, weight: .semibold)
+        let subtitle = NSTextField(labelWithString: "Control+Shift+Q won’t quit the apps you check.")
+        subtitle.textColor = .secondaryLabelColor
+        search.placeholderString = "Search apps"
+        search.sendsSearchStringImmediately = true
+        search.target = self
+        search.action = #selector(filter)
+        count.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        count.textColor = .secondaryLabelColor
+
+        let root = NSStackView(views: [title, subtitle, search, panel, count])
+        root.orientation = .vertical
+        root.alignment = .leading
+        root.spacing = 12
+        root.setCustomSpacing(4, after: title)
+        root.setCustomSpacing(16, after: subtitle)
+        root.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24)
+        for view in [search, panel] {
+            view.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -48).isActive = true
+        }
+        panel.setContentHuggingPriority(.defaultLow, for: .vertical) // the list takes the spare height
+        window.contentView = root
+        window.initialFirstResponder = search
+        updateCount()
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func toggle(_ box: NSButton) {
+        KeepOpen.set(box.identifier!.rawValue, kept: box.state == .on)
+        updateCount()
+    }
+
+    /// Hides rows that don't match; never re-sorts, so a row doesn't jump when you check it.
+    @objc private func filter() {
+        let query = search.stringValue
+        var anyShown = false
+        for case let box as NSButton in rows.arrangedSubviews {
+            let match = query.isEmpty || box.title.localizedCaseInsensitiveContains(query)
+                || box.identifier!.rawValue.localizedCaseInsensitiveContains(query)
+            box.isHidden = !match
+            anyShown = anyShown || match
+        }
+        empty.stringValue = "No apps match “\(query)”"
+        empty.isHidden = anyShown
+    }
+
+    private func updateCount() {
+        let n = KeepOpen.load().count
+        count.stringValue = n == 0 ? "No apps kept open" : n == 1 ? "1 app kept open" : "\(n) apps kept open"
+    }
+}
+
+/// Lays the list out from the top inside the scroll view.
+final class FlippedStackView: NSStackView {
+    override var isFlipped: Bool { true }
+}

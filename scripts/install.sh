@@ -105,6 +105,7 @@ else
 fi
 echo "It starts automatically when you log in and reopens itself if it quits."
 echo "  Control+Shift+Q  asks your open apps to quit"
+echo "  Click its Dock icon to choose apps it should keep open"
 echo
 echo "If you previously added QuickQuit to System Settings → General → Login Items"
 echo "(under \"Open at Login\"), remove it there — it's no longer needed."
