@@ -86,13 +86,18 @@ final class SettingsWindowController: NSWindowController {
         search.action = #selector(filter)
         count.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         count.textColor = .secondaryLabelColor
+        let updates = NSButton(checkboxWithTitle: "Check for updates automatically",
+                               target: self, action: #selector(toggleUpdates(_:)))
+        updates.state = UpdateCheck.isEnabled ? .on : .off
+        updates.toolTip = "Once a day, QuickQuit reads its latest version number from GitHub. Nothing is sent about you."
 
-        let root = NSStackView(views: [title, subtitle, search, panel, count])
+        let root = NSStackView(views: [title, subtitle, search, panel, count, updates])
         root.orientation = .vertical
         root.alignment = .leading
         root.spacing = 12
         root.setCustomSpacing(4, after: title)
         root.setCustomSpacing(16, after: subtitle)
+        root.setCustomSpacing(20, after: count)
         root.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24)
         for view in [search, panel] {
             view.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -48).isActive = true
@@ -108,6 +113,11 @@ final class SettingsWindowController: NSWindowController {
     @objc private func toggle(_ box: NSButton) {
         KeepOpen.set(box.identifier!.rawValue, kept: box.state == .on)
         updateCount()
+    }
+
+    @objc private func toggleUpdates(_ box: NSButton) {
+        UpdateCheck.isEnabled = box.state == .on
+        UpdateCheck.checkIfEnabled() // check right away when turned on
     }
 
     /// Hides rows that don't match; never re-sorts, so a row doesn't jump when you check it.

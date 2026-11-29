@@ -47,4 +47,5 @@ Known characteristics that are not vulnerabilities:
 
 - QuickQuit is ad-hoc signed and is not Developer ID signed or notarized. This is documented in the [README](README.md#security-and-privacy).
 - The npm package runs a `postinstall` script that builds and installs the app on a global install. This is documented in the [README](README.md#what-installation-does) and can be turned off with `--ignore-scripts` or `QUICKQUIT_SKIP_POSTINSTALL=1`.
+- The optional update check (off by default, turned on in QuickQuit's settings) downloads `package.json` from `raw.githubusercontent.com` over HTTPS at launch and once a day, and only reads its version number. It never downloads or runs code. This is documented in the [README](README.md#security-and-privacy).
 - Any app running under the same user account can register the same keyboard shortcut first, or send quit requests to other apps. That is standard macOS behavior.

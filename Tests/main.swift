@@ -59,6 +59,13 @@ expect(asks(.regular, bundleID: "com.apple.Safari", kept: []), true,
 expect(asks(.regular, bundleID: nil, kept: [""]), true,
        "app without a bundle identifier never matches the Keep Open list")
 
+// Update check: is the version on GitHub newer than this build?
+expect(isNewerVersion("1.0.2", than: "1.0.1"), true, "patch release is newer")
+expect(isNewerVersion("1.0.10", than: "1.0.9"), true, "versions compare as numbers, not text")
+expect(isNewerVersion("2.0.0", than: "1.9.9"), true, "major release is newer")
+expect(isNewerVersion("1.0.1", than: "1.0.1"), false, "same version is not newer")
+expect(isNewerVersion("1.0.0", than: "1.0.1"), false, "older version is not newer")
+
 // When QuickQuit runs as a bare executable it has no bundle identifier. Apps
 // that also have none are then indistinguishable from another copy and skipped.
 expect(shouldAskToQuit(activationPolicy: .regular, processIdentifier: 200,
