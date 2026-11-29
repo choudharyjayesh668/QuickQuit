@@ -32,6 +32,10 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v7
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
       - name: Check shell syntax
         run: |
           for script in build.sh test.sh scripts/install.sh scripts/uninstall.sh \
@@ -53,8 +57,10 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 18
-      - name: Run command-line unit tests on Node.js 18
-        run: npm run test:cli
+      - name: Run command-line unit tests on Bun
+        run: bun test Tests/cli.test.js
+      - name: Verify Node.js 18 compatibility
+        run: node --test Tests/cli.test.js
       - name: Validate package.json and its file list
         run: npm pack --dry-run
 
@@ -77,8 +83,13 @@ jobs:
           swift --version
           node --version
           npm --version
+          bun --version
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
       - name: Run Swift and command-line unit tests
-        run: npm test
+        run: bun run test
       - name: Build QuickQuit
         run: ./build.sh
       - name: Validate app metadata and signature
