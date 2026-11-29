@@ -10,6 +10,11 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Added
 
 - Optional **Also close Finder windows** setting, off by default. When it is on, Control+Shift+Q also closes Finder's windows; Finder itself keeps running. macOS asks once for permission to let QuickQuit control Finder. It can also be turned on with `defaults write local.quickquit.QuickQuit CloseFinderWindows -bool true`.
+- **Check for Updates…** button in Settings. It compares the commit QuickQuit was built from with GitHub's `main` branch and, if `main` has changed, offers to download, build, and install it, then restarts QuickQuit.
+
+### Removed
+
+- The automatic daily update check and its **Check for updates automatically** setting. Use **Check for Updates…** instead.
 
 ## [1.1.0] - 2026-11-29
 

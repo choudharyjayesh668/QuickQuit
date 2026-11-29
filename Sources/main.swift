@@ -32,7 +32,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var retryTimer: Timer?
     private var terminateObserver: NSObjectProtocol?
     private var settings: SettingsWindowController?
-    private var updateTimer: Timer?
 
     /// Remembered across relaunches so a failing shortcut alerts only once,
     /// not every time macOS restarts QuickQuit.
@@ -87,12 +86,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// because of this and there is no alert/restart loop.
     private func setUpShortcut() {
         guard hotKeyRef == nil else { return }
-        if updateTimer == nil { // once, in the copy that owns the shortcut: check now and daily
-            UpdateCheck.checkIfEnabled()
-            updateTimer = Timer.scheduledTimer(withTimeInterval: 24 * 60 * 60, repeats: true) { _ in
-                MainActor.assumeIsolated { UpdateCheck.checkIfEnabled() }
-            }
-        }
         if let error = registerHotKey() {
             if !UserDefaults.standard.bool(forKey: alertShownKey) {
                 UserDefaults.standard.set(true, forKey: alertShownKey)
