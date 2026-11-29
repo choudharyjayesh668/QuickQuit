@@ -5,6 +5,12 @@ All notable changes to QuickQuit are recorded in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Optional **Also close Finder windows** setting, off by default. When it is on, Control+Shift+Q also closes Finder's windows; Finder itself keeps running. macOS asks once for permission to let QuickQuit control Finder. It can also be turned on with `defaults write local.quickquit.QuickQuit CloseFinderWindows -bool true`.
+
 ## [1.1.0] - 2026-11-29
 
 ### Added
@@ -28,4 +34,5 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Build and test scripts support `QUICKQUIT_BUILD_DIR`.
 - Package version is managed through `package.json`.
 
+[Unreleased]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.1.0...HEAD
 [1.1.0]: https://github.com/choudharyjayesh668/QuickQuit/releases/tag/v1.1.0
