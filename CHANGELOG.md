@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `quickquit` command with `install`, `uninstall`, `status`, `--version`, and `--help`.
 - Unit tests for the command and the `postinstall` step (`npm run test:cli`), and a CI job that installs the packed package globally, reinstalls it, and uninstalls it.
 - `package.json` is the single source of truth for the version number.
+- Keep Open list: apps that Control+Shift+Q never asks to quit. Choose them from QuickQuit's Dock menu, from a searchable settings window (click the Dock icon or press Command+,), or with `defaults write local.quickquit.QuickQuit KeepOpenBundleIDs`. A CI step presses the real shortcut on a throwaway runner to check that a kept app stays open.
 - Contributor documentation: contribution guide with an AI usage policy, Contributor Covenant code of conduct, security policy, support guide, and issue and pull request templates.
 
 ### Changed

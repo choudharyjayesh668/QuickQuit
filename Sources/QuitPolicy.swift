@@ -17,11 +17,13 @@ func shouldAskToQuit(
     processIdentifier: pid_t,
     bundleIdentifier: String?,
     ownProcessIdentifier: pid_t,
-    ownBundleIdentifier: String?
+    ownBundleIdentifier: String?,
+    keptOpenBundleIDs: Set<String>
 ) -> Bool {
     // Only normal user-facing apps (those that appear in the Dock).
     activationPolicy == .regular
         && processIdentifier != ownProcessIdentifier
         && bundleIdentifier != ownBundleIdentifier // any other QuickQuit copy
         && !excludedBundleIDs.contains(bundleIdentifier ?? "")
+        && !(bundleIdentifier.map(keptOpenBundleIDs.contains) ?? false) // user's Keep Open list
 }

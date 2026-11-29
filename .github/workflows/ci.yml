@@ -140,8 +140,21 @@ jobs:
           quickquit install
           quickquit status
           test "$(pgrep -x QuickQuit | wc -l | tr -d ' ')" = 1
+      # The only step that presses the real shortcut; safe on a throwaway runner.
+      - name: Control+Shift+Q keeps apps on the Keep Open list running
+        run: |
+          wait_for() { for _ in $(seq 50); do eval "$1" && return 0; sleep 0.2; done; echo "::error::timed out: $1"; return 1; }
+          press() { osascript -e 'tell application "System Events" to key code 12 using {control down, shift down}'; }
+          defaults write local.quickquit.QuickQuit KeepOpenBundleIDs -array com.apple.calculator
+          open -a Calculator
+          open -a TextEdit
+          wait_for 'pgrep -x Calculator >/dev/null && pgrep -x TextEdit >/dev/null'
+          # Press again until TextEdit quits, in case QuickQuit was still registering the shortcut.
+          wait_for 'press; ! pgrep -x TextEdit >/dev/null'
+          pgrep -x Calculator >/dev/null || { echo "::error::Calculator is on the Keep Open list but was quit"; exit 1; }
       - name: Clean up
         if: always()
         run: |
+          killall Calculator TextEdit || true
           quickquit uninstall || true
           npm uninstall -g quickquit || true
