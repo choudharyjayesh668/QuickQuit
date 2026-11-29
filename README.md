@@ -69,6 +69,7 @@ QuickQuit is compiled with a macOS 13.0 deployment target. [GitHub Actions](.git
 - A Mac running macOS 13 or newer, where you are logged in at the desktop (not over SSH).
 - Apple Command Line Tools with a Swift 6 compiler. Full Xcode is not required.
 - For the npm installation only: [Node.js](https://nodejs.org/) 18 or newer, which includes npm.
+- For development and tests: [Bun](https://bun.sh/) 1.4.5 or newer.
 
 Open **Terminal** (press Command+Space, type `Terminal`, press Return) and check your tools:
 
