@@ -38,17 +38,17 @@ jobs:
           bun-version: 1.4.5
       - name: Check shell syntax
         run: |
-          for script in build.sh test.sh scripts/install.sh scripts/uninstall.sh \
+          for script in build.sh test.sh Tests/finder-windows.e2e.sh scripts/install.sh scripts/uninstall.sh \
             "Install QuickQuit.command" "Uninstall QuickQuit.command"; do
             bash -n "$script"
           done
       - name: Run ShellCheck
         run: |
-          shellcheck build.sh test.sh scripts/install.sh scripts/uninstall.sh \
+          shellcheck build.sh test.sh Tests/finder-windows.e2e.sh scripts/install.sh scripts/uninstall.sh \
             "Install QuickQuit.command" "Uninstall QuickQuit.command"
       - name: Check scripts are executable
         run: |
-          for script in build.sh test.sh scripts/install.sh scripts/uninstall.sh bin/quickquit.js \
+          for script in build.sh test.sh Tests/finder-windows.e2e.sh scripts/install.sh scripts/uninstall.sh bin/quickquit.js \
             "Install QuickQuit.command" "Uninstall QuickQuit.command"; do
             test -x "$script" || { echo "::error file=$script::$script is not executable"; exit 1; }
           done
@@ -95,6 +95,11 @@ jobs:
         run: |
           plutil -lint build/QuickQuit.app/Contents/Info.plist
           codesign --verify --deep --strict build/QuickQuit.app
+          # Without this text macOS silently refuses to let QuickQuit close Finder's windows.
+          plutil -extract NSAppleEventsUsageDescription raw -o - build/QuickQuit.app/Contents/Info.plist
+      # Runs the real Finder-closing code against the runner's Finder. It does not press the shortcut.
+      - name: Closing Finder windows closes them and leaves Finder running
+        run: bun run test:finder
       - name: Check version and deployment target
         run: |
           expected="$(plutil -extract version raw -o - package.json)"

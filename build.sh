@@ -63,6 +63,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSAppleEventsUsageDescription</key><string>QuickQuit closes Finder windows when you press Control+Shift+Q. You turned this on in its settings.</string>
 </dict>
 </plist>
 PLIST

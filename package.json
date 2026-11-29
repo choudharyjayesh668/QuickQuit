@@ -43,6 +43,7 @@
     "test": "bun run test:swift && bun run test:cli",
     "test:swift": "./test.sh",
     "test:cli": "bun test Tests/cli.test.js",
+    "test:finder": "./Tests/finder-windows.e2e.sh",
     "postinstall": "node scripts/postinstall.js",
     "prepublishOnly": "bun run test"
   }

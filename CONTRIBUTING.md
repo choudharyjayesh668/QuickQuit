@@ -190,7 +190,7 @@ Shell scripts:
 - Scripts must pass [ShellCheck](https://www.shellcheck.net/). CI runs it; to run it locally, install it (for example with `brew install shellcheck`) and run:
 
   ```sh
-  shellcheck build.sh test.sh scripts/install.sh scripts/uninstall.sh \
+  shellcheck build.sh test.sh Tests/finder-windows.e2e.sh scripts/install.sh scripts/uninstall.sh \
     "Install QuickQuit.command" "Uninstall QuickQuit.command"
   ```
 
@@ -221,12 +221,14 @@ The [.editorconfig](.editorconfig) file sets indentation and line endings for ed
   npm uninstall -g quickquit
   ```
 
+- If you change how Finder's windows are closed, run `bun run test:finder`. It runs the real code against your Finder: it closes every Finder window, then reopens the folders that were open. It never presses the shortcut. Your terminal needs permission to control Finder (**System Settings → Privacy & Security → Automation**).
 - The global shortcut has no automated test. Never test it while unsaved work is open.
 
 CI runs on every pull request, on macOS 15 (Apple silicon and Intel) and macOS 26. It:
 
 - uses Bun for development tests and builds, and checks Node.js 18 compatibility for the published CLI;
 - runs all unit tests, builds the app with warnings treated as errors, and verifies the app bundle;
+- runs the Finder window test against the runner's Finder;
 - installs the packed npm package globally, checks that QuickQuit is running, installs it a second time to check that nothing is duplicated, and then checks that `quickquit uninstall` removes everything.
 
 ## Submitting a pull request
