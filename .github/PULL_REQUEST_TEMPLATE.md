@@ -27,8 +27,9 @@
 
 <!-- Describe what you ran and what you checked by hand. -->
 
-- [ ] `./build.sh` succeeds
-- [ ] `npm test` passes
+- [ ] `bun run build` succeeds
+- [ ] `bun run test` passes
+- [ ] `node --test Tests/cli.test.js` passes (Node.js compatibility)
 - [ ] Tested by hand (describe below)
 
 macOS version:
