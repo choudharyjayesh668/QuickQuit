@@ -68,7 +68,7 @@ bun run build  # creates build/QuickQuit.app
 bun run test   # runs the Swift unit tests and the command-line unit tests
 ```
 
-`npm test` runs two suites, which you can also run on their own:
+`bun run test` runs both suites, which you can also run on their own:
 
 ```sh
 bun run test:swift   # Swift unit tests for the quit policy
@@ -112,8 +112,8 @@ Only one copy of QuickQuit runs at a time. If you have an installed copy, a seco
 5. **Build and test:**
 
    ```sh
-   ./build.sh
-   npm test
+   bun run build
+   bun run test
    ```
 
 6. **Update the documentation** if behavior, installation, or usage changed, and add a line to the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md) for anything users will notice.
@@ -208,7 +208,7 @@ The [.editorconfig](.editorconfig) file sets indentation and line endings for ed
 
 ## Testing requirements
 
-- `./build.sh` and `npm test` must both succeed before you open a pull request.
+- `bun run build` and `bun run test` must both succeed before you open a pull request.
 - Add or update unit tests in `Tests/main.swift` when you change which apps are asked to quit.
 - Add or update unit tests in `Tests/cli.test.js` when you change the `quickquit` command or the `postinstall` step.
 - If you change the install or uninstall scripts, test them on your own Mac and describe what you did in the pull request. To test the npm route the way a user gets it:
