@@ -50,7 +50,7 @@ At the end of a work session you may have a dozen apps open. macOS has no built-
 - Registers **Control+Shift+Q** as a global keyboard shortcut.
 - Starts at login and reopens itself if it exits, using a macOS LaunchAgent.
 - If another app already uses the shortcut, shows one alert, keeps running, and retries every 30 seconds.
-- Has no network code, no analytics, and needs no Accessibility or Input Monitoring permission.
+- No analytics, and no network requests unless you turn on the [update check](#updating). Needs no Accessibility or Input Monitoring permission.
 - A Keep Open list of apps that the shortcut never quits, set from the Dock menu or the settings window.
 - Installs without `sudo`.
 
@@ -157,6 +157,8 @@ With npm, the files of the package itself (the `quickquit` command and the sourc
 | Terminal | `git pull`, then `./Install\ QuickQuit.command` |
 | ZIP download | Download the ZIP again and double-click **Install QuickQuit.command** |
 
+To be told when a new version is out, open QuickQuit's settings (click its Dock icon) and turn on **Check for updates automatically**. It is off by default. When a newer version is on GitHub, QuickQuit shows an alert: **Update** opens this section, **Skip This Version** stops alerts for that version, and **Later** asks again at the next daily check. QuickQuit never downloads or installs anything by itself.
+
 Updating runs the installation steps above again: the old app is stopped and replaced by the new build, and the LaunchAgent is rewritten. With npm, run `quickquit install` afterwards if npm skipped the setup step.
 
 ## Uninstalling
@@ -199,7 +201,7 @@ Things to know:
 Apps on the Keep Open list are never asked to quit. Changes take effect on the next press; nothing needs restarting.
 
 - **Dock menu:** right-click QuickQuit in the Dock and click an open app to add or remove its checkmark.
-- **Settings window:** click QuickQuit's Dock icon, choose **Settings…** from its Dock menu, or press **Command+,** while QuickQuit is active. Search for any installed app and check it.
+- **Settings window:** click QuickQuit's Dock icon, choose **Settings…** from its Dock menu, or press **Command+,** while QuickQuit is active. Search for any installed app and check it. The same window has the opt-in [update check](#updating).
 - **Terminal:** the list is stored as bundle identifiers, so it can be scripted:
 
   ```sh
@@ -295,7 +297,8 @@ QuickQuit/
 │   ├── main.swift               App: global shortcut, Dock menu, single-instance handling, alerts
 │   ├── QuitPolicy.swift         Rules for which apps are asked to quit
 │   ├── KeepOpen.swift           The Keep Open list and the apps you can choose from
-│   └── SettingsWindow.swift     Settings window for the Keep Open list
+│   ├── SettingsWindow.swift     Settings window for the Keep Open list and the update check
+│   └── UpdateCheck.swift        Optional check for a newer version on GitHub (off by default)
 ├── scripts/
 │   ├── install.sh               Builds, installs, and sets up the LaunchAgent
 │   ├── uninstall.sh             Removes the app and the LaunchAgent
@@ -307,7 +310,7 @@ QuickQuit/
 ├── Tools/
 │   └── create-icns.swift        Packs the icon images into QuickQuit.icns
 ├── Tests/
-│   ├── main.swift               Unit tests for the quit policy
+│   ├── main.swift               Unit tests for the quit policy and version comparison
 │   └── cli.test.js              Unit tests for the command and the postinstall step
 ├── assets/readme/               Images used in this README
 ├── QuickQuit.png                App icon source
@@ -376,7 +379,8 @@ Still stuck? See [SUPPORT.md](SUPPORT.md).
 
 ## Security and privacy
 
-- QuickQuit has no network or analytics code. It reads the list of running apps locally and sends them normal quit requests. The settings window also reads the names and icons of the apps in your Applications folders; the Keep Open list stays in QuickQuit's local preferences.
+- QuickQuit has no analytics code. It makes no network requests unless you turn on **Check for updates automatically** in Settings (off by default). Then, at launch and once a day, it downloads this repository's `package.json` from `raw.githubusercontent.com` to read the latest version number. Nothing about you or your Mac is sent beyond what any web request carries, such as your IP address.
+- QuickQuit reads the list of running apps locally and sends them normal quit requests. The settings window also reads the names and icons of the apps in your Applications folders; the Keep Open list stays in QuickQuit's local preferences.
 - It does not request Accessibility or Input Monitoring access, and nothing it does needs `sudo`.
 - Every installer compiles the app on your Mac. The result is ad-hoc signed and not notarized, so only install it from source you trust.
 - The npm package runs a `postinstall` script. For a global install on macOS it does exactly what is listed under [What installation does](#what-installation-does). For any other kind of install it does nothing. Set `QUICKQUIT_SKIP_POSTINSTALL=1` or use `--ignore-scripts` to turn it off.
