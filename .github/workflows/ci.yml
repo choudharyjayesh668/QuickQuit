@@ -76,6 +76,10 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v7
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
       - name: Show tool versions
         run: |
           sw_vers
@@ -83,11 +87,6 @@ jobs:
           swift --version
           node --version
           npm --version
-          bun --version
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
       - name: Run Swift and command-line unit tests
         run: bun run test
       - name: Build QuickQuit
