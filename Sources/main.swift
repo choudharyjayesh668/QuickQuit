@@ -22,6 +22,7 @@ func quitOtherApps() {
         // unsaved work show their usual save prompt. Never force-quit.
         app.terminate()
     }
+    FinderWindows.closeIfEnabled() // last: it can wait on a permission prompt
 }
 
 @MainActor

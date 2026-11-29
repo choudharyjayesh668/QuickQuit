@@ -42,6 +42,7 @@ At the end of a work session you may have a dozen apps open. macOS has no built-
 | Normal Dock apps (Safari, Mail, Notes, …) | Receive a normal quit request and quit |
 | Apps with unsaved changes | Show their usual save prompt. You can save, discard, or cancel |
 | Finder, the Dock, SystemUIServer, loginwindow, QuickQuit | Never asked to quit |
+| Finder windows | Left open, unless you turn on [Also close Finder windows](#close-finder-windows) |
 | Menu bar utilities and background helpers | Left alone |
 | Apps on your [Keep Open list](#keep-apps-open) | Left alone |
 
@@ -52,6 +53,7 @@ At the end of a work session you may have a dozen apps open. macOS has no built-
 - If another app already uses the shortcut, shows one alert, keeps running, and retries every 30 seconds.
 - No analytics, and no network requests unless you turn on the [update check](#updating). Needs no Accessibility or Input Monitoring permission.
 - A Keep Open list of apps that the shortcut never quits, set from the Dock menu or the settings window.
+- Optionally [closes Finder's windows](#close-finder-windows) too. Finder itself keeps running.
 - Installs without `sudo`.
 
 ## Supported platforms
@@ -181,7 +183,7 @@ Both run [`scripts/uninstall.sh`](scripts/uninstall.sh), which:
 
 ## Setup
 
-QuickQuit needs no configuration and asks for no permissions. Optionally, choose apps it should [keep open](#keep-apps-open). After installation it is already running: look for its icon in the Dock.
+QuickQuit needs no configuration and asks for no permissions. Optionally, choose apps it should [keep open](#keep-apps-open), or have it [close Finder's windows](#close-finder-windows), which is the one feature that needs a permission. After installation it is already running: look for its icon in the Dock.
 
 If you added QuickQuit under **System Settings → General → Login Items** yourself, remove that entry. The LaunchAgent already handles startup.
 
@@ -208,6 +210,18 @@ Apps on the Keep Open list are never asked to quit. Changes take effect on the n
   ```sh
   defaults write local.quickquit.QuickQuit KeepOpenBundleIDs -array com.spotify.client com.apple.Terminal
   defaults read local.quickquit.QuickQuit KeepOpenBundleIDs
+  ```
+
+### Close Finder windows
+
+QuickQuit never quits Finder, so by default Finder's windows stay open. To close them when you press Control+Shift+Q, open the settings window and check **Also close Finder windows**. Finder keeps running; only its windows close. The setting takes effect on the next press.
+
+- **Permission:** the first time the shortcut closes Finder's windows, macOS asks whether QuickQuit may control Finder. Click **Allow**. If you click **Don't Allow**, the windows stay open; change your answer under **System Settings → Privacy & Security → Automation → QuickQuit**.
+- **After an update:** QuickQuit is rebuilt on your Mac each time it is installed, so macOS may ask again.
+- **Terminal:**
+
+  ```sh
+  defaults write local.quickquit.QuickQuit CloseFinderWindows -bool true
   ```
 
 ## Keyboard shortcuts
@@ -298,7 +312,8 @@ QuickQuit/
 │   ├── main.swift               App: global shortcut, Dock menu, single-instance handling, alerts
 │   ├── QuitPolicy.swift         Rules for which apps are asked to quit
 │   ├── KeepOpen.swift           The Keep Open list and the apps you can choose from
-│   ├── SettingsWindow.swift     Settings window for the Keep Open list and the update check
+│   ├── FinderWindows.swift      Optional closing of Finder's windows (off by default)
+│   ├── SettingsWindow.swift     Settings window for the Keep Open list and the two opt-in settings
 │   └── UpdateCheck.swift        Optional check for a newer version on GitHub (off by default)
 ├── scripts/
 │   ├── install.sh               Builds, installs, and sets up the LaunchAgent
@@ -312,7 +327,8 @@ QuickQuit/
 │   └── create-icns.swift        Packs the icon images into QuickQuit.icns
 ├── Tests/
 │   ├── main.swift               Unit tests for the quit policy and version comparison
-│   └── cli.test.js              Unit tests for the command and the postinstall step
+│   ├── cli.test.js              Unit tests for the command and the postinstall step
+│   └── finder-windows.e2e.sh    End-to-end test for closing Finder's windows
 ├── assets/readme/               Images used in this README
 ├── QuickQuit.png                App icon source
 ├── build.sh                     Builds QuickQuit.app
@@ -383,6 +399,7 @@ Still stuck? See [SUPPORT.md](SUPPORT.md).
 - QuickQuit has no analytics code. It makes no network requests unless you turn on **Check for updates automatically** in Settings (off by default). Then, at launch and once a day, it downloads this repository's `package.json` from `raw.githubusercontent.com` to read the latest version number. Nothing about you or your Mac is sent beyond what any web request carries, such as your IP address.
 - QuickQuit reads the list of running apps locally and sends them normal quit requests. The settings window also reads the names and icons of the apps in your Applications folders; the Keep Open list stays in QuickQuit's local preferences.
 - It does not request Accessibility or Input Monitoring access, and nothing it does needs `sudo`.
+- If you turn on **Also close Finder windows** in Settings (off by default), QuickQuit sends Finder one Apple Event, "close every window", each time you press the shortcut. macOS asks for your permission (Automation) the first time. QuickQuit sends Finder nothing else and controls no other app this way.
 - Every installer compiles the app on your Mac. The result is ad-hoc signed and not notarized, so only install it from source you trust.
 - The npm package runs a `postinstall` script. For a global install on macOS it does exactly what is listed under [What installation does](#what-installation-does). For any other kind of install it does nothing. Set `QUICKQUIT_SKIP_POSTINSTALL=1` or use `--ignore-scripts` to turn it off.
 - To report a vulnerability, follow [SECURITY.md](SECURITY.md). Please do not open a public issue for security problems.

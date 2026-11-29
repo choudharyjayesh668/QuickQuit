@@ -86,12 +86,16 @@ final class SettingsWindowController: NSWindowController {
         search.action = #selector(filter)
         count.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         count.textColor = .secondaryLabelColor
+        let finder = NSButton(checkboxWithTitle: "Also close Finder windows",
+                              target: self, action: #selector(toggleFinder(_:)))
+        finder.state = FinderWindows.isEnabled ? .on : .off
+        finder.toolTip = "Finder keeps running; only its windows close. The first time, macOS asks you to let QuickQuit control Finder."
         let updates = NSButton(checkboxWithTitle: "Check for updates automatically",
                                target: self, action: #selector(toggleUpdates(_:)))
         updates.state = UpdateCheck.isEnabled ? .on : .off
         updates.toolTip = "Once a day, QuickQuit reads its latest version number from GitHub. Nothing is sent about you."
 
-        let root = NSStackView(views: [title, subtitle, search, panel, count, updates])
+        let root = NSStackView(views: [title, subtitle, search, panel, count, finder, updates])
         root.orientation = .vertical
         root.alignment = .leading
         root.spacing = 12
@@ -113,6 +117,10 @@ final class SettingsWindowController: NSWindowController {
     @objc private func toggle(_ box: NSButton) {
         KeepOpen.set(box.identifier!.rawValue, kept: box.state == .on)
         updateCount()
+    }
+
+    @objc private func toggleFinder(_ box: NSButton) {
+        FinderWindows.isEnabled = box.state == .on
     }
 
     @objc private func toggleUpdates(_ box: NSButton) {
