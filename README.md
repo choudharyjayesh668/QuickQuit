@@ -1,46 +1,52 @@
-# QuickQuit
+<p align="center">
+  <img src="./assets/readme/hero.svg" width="100%" alt="QuickQuit: press Control+Shift+Q to ask every open Dock app to quit. Normal apps quit, apps with unsaved changes ask to save first, and Finder and menu bar apps are left alone.">
+</p>
 
-[![CI](https://github.com/choudharyjayesh668/QuickQuit/actions/workflows/ci.yml/badge.svg)](https://github.com/choudharyjayesh668/QuickQuit/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+<p align="center">
+  <a href="https://github.com/choudharyjayesh668/QuickQuit/actions/workflows/ci.yml"><img src="https://github.com/choudharyjayesh668/QuickQuit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/macOS-13%2B-black?logo=apple" alt="macOS 13 or newer">
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#troubleshooting">Troubleshooting</a> ·
+  <a href="#security-and-privacy">Security</a>
+</p>
 
 QuickQuit is a tiny native macOS utility. Press **Control+Shift+Q** and it asks every open app in your Dock to quit, the same way choosing **Quit** in each app would. Apps with unsaved work still show their usual save prompts. QuickQuit never force-quits anything.
 
+> [!NOTE]
 > **Early release:** QuickQuit is distributed as source code that is built on your own Mac, whichever way you install it. The app is ad-hoc signed, not Developer ID signed or notarized. Read [Installation](#installation) and [Security and privacy](#security-and-privacy) before installing.
 
-## Contents
+## Quick start
 
-- [Why QuickQuit](#why-quickquit)
-- [Features](#features)
-- [Supported platforms](#supported-platforms)
-- [Prerequisites](#prerequisites)
-- [Installation](#installation)
-- [Updating](#updating)
-- [Uninstalling](#uninstalling)
-- [Setup](#setup)
-- [Usage](#usage)
-- [Keyboard shortcuts](#keyboard-shortcuts)
-- [Commands](#commands)
-- [Examples](#examples)
-- [Project structure](#project-structure)
-- [Troubleshooting](#troubleshooting)
-- [Security and privacy](#security-and-privacy)
-- [Contributing](#contributing)
-- [AI usage disclosure](#ai-usage-disclosure)
-- [Credits](#credits)
-- [License](#license)
-- [Maintainer](#maintainer)
+On a Mac with macOS 13 or newer and the Apple Command Line Tools (Swift 6) installed, see [Prerequisites](#prerequisites):
 
-## Why QuickQuit
+```sh
+git clone https://github.com/choudharyjayesh668/QuickQuit.git
+cd QuickQuit
+./Install\ QuickQuit.command
+```
+
+QuickQuit appears in the Dock when it is ready. Save your work, then press **Control+Shift+Q**.
+
+## How it works
 
 At the end of a work session you may have a dozen apps open. macOS has no built-in shortcut to close them all, so you quit each one by hand. QuickQuit gives you one shortcut that asks all of them to quit at once, without risking unsaved work.
 
-## Features
+| When you press Control+Shift+Q | What happens |
+| --- | --- |
+| Normal Dock apps (Safari, Mail, Notes, …) | Receive a normal quit request and quit |
+| Apps with unsaved changes | Show their usual save prompt. You can save, discard, or cancel |
+| Finder, the Dock, SystemUIServer, loginwindow, QuickQuit | Never asked to quit |
+| Menu bar utilities and background helpers | Left alone |
+
+### Features
 
 - Registers **Control+Shift+Q** as a global keyboard shortcut.
-- Sends a normal quit request to every running app that appears in the Dock.
-- Lets each app show its standard save prompt or cancel quitting. Nothing is force-quit.
-- Never asks Finder, the Dock, SystemUIServer, loginwindow, or QuickQuit itself to quit.
-- Leaves menu bar utilities and background helpers alone.
 - Starts at login and reopens itself if it exits, using a macOS LaunchAgent.
 - If another app already uses the shortcut, shows one alert, keeps running, and retries every 30 seconds.
 - Has no network code, no analytics, and needs no Accessibility or Input Monitoring permission.
@@ -81,9 +87,27 @@ If `swift --version` shows a version older than 6, update the Command Line Tools
 
 There are three ways to install QuickQuit. They all do the same thing and can replace one another: each builds the app on your Mac and sets it up the same way.
 
-### Option 1: npm
+### Option 1: Terminal
 
-> **Not on the npm registry yet.** The package is ready, but the maintainer has not published it. Until it is published, `npm install -g quickquit` will not find it. Use Option 2 or 3, or install the package from a clone of this repository as shown under [Examples](#examples).
+```sh
+git clone https://github.com/choudharyjayesh668/QuickQuit.git
+cd QuickQuit
+./Install\ QuickQuit.command
+```
+
+### Option 2: Download and double-click
+
+1. On the [repository page](https://github.com/choudharyjayesh668/QuickQuit), click **Code → Download ZIP**.
+2. Unzip the download.
+3. Double-click **Install QuickQuit.command**.
+4. If macOS blocks the file because it cannot verify the developer, first make sure you downloaded it from this repository. Then:
+   - **macOS 15 or newer:** open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway**.
+   - **macOS 13 or 14:** Control-click the file, choose **Open**, then click **Open** again.
+
+### Option 3: npm
+
+> [!IMPORTANT]
+> **Not on the npm registry yet.** The package is ready, but the maintainer has not published it. Until it is published, `npm install -g quickquit` will not find it. Use Option 1 or 2, or install the package from a clone of this repository as shown under [Examples](#examples).
 
 ```sh
 npm install -g quickquit
@@ -104,23 +128,6 @@ quickquit install
 npm skips the setup step when install scripts are turned off (`--ignore-scripts`), when a newer npm has not been told to allow them, or when you ran npm with `sudo`. Newer npm versions print a warning that `quickquit` has an install script; you can approve it up front with `npm install -g quickquit --allow-scripts=quickquit`.
 
 Do not use `sudo` for QuickQuit's setup. If your npm needs `sudo` for global installs, run `sudo npm install -g quickquit` and then `quickquit install` as your normal user.
-
-### Option 2: Terminal
-
-```sh
-git clone https://github.com/choudharyjayesh668/QuickQuit.git
-cd QuickQuit
-./Install\ QuickQuit.command
-```
-
-### Option 3: Download and double-click
-
-1. On the [repository page](https://github.com/choudharyjayesh668/QuickQuit), click **Code → Download ZIP**.
-2. Unzip the download.
-3. Double-click **Install QuickQuit.command**.
-4. If macOS blocks the file because it cannot verify the developer, first make sure you downloaded it from this repository. Then:
-   - **macOS 15 or newer:** open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway**.
-   - **macOS 13 or 14:** Control-click the file, choose **Open**, then click **Open** again.
 
 ### What installation does
 
@@ -219,7 +226,7 @@ quickquit status
 ```
 
 ```text
-App:          /Applications/QuickQuit.app (version 1.0.0)
+App:          /Applications/QuickQuit.app (version 1.0.1)
 LaunchAgent:  loaded (starts at login, reopens after it exits)
 Running:      yes
 ```
@@ -237,7 +244,7 @@ defaults read /Applications/QuickQuit.app/Contents/Info CFBundleShortVersionStri
 git clone https://github.com/choudharyjayesh668/QuickQuit.git
 cd QuickQuit
 npm pack
-npm install -g ./quickquit-1.0.0.tgz
+npm install -g ./quickquit-*.tgz
 ```
 
 **Install the command without setting up the app:**
@@ -263,6 +270,9 @@ npm test
 
 ## Project structure
 
+<details>
+<summary>Show the file tree</summary>
+
 ```text
 QuickQuit/
 ├── Sources/
@@ -276,9 +286,13 @@ QuickQuit/
 │   └── quickquit.js             The quickquit command
 ├── lib/
 │   └── quickquit.js             Logic behind the command and the npm postinstall step
+├── Tools/
+│   └── create-icns.swift        Packs the icon images into QuickQuit.icns
 ├── Tests/
 │   ├── main.swift               Unit tests for the quit policy
 │   └── cli.test.js              Unit tests for the command and the postinstall step
+├── assets/readme/               Images used in this README
+├── QuickQuit.png                App icon source
 ├── build.sh                     Builds QuickQuit.app
 ├── test.sh                      Compiles and runs the Swift unit tests
 ├── Install QuickQuit.command    Double-click wrapper around scripts/install.sh
@@ -295,7 +309,9 @@ QuickQuit/
 └── LICENSE                      MIT License
 ```
 
-The `build/` folder is generated by the build and is not part of the repository. The npm package contains `Sources/`, `scripts/`, `bin/`, `lib/`, `build.sh`, `package.json`, this README, and the license.
+The `build/` folder is generated by the build and is not part of the repository. The npm package contains `Sources/`, `scripts/`, `bin/`, `lib/`, `Tools/`, `QuickQuit.png`, `build.sh`, `package.json`, this README, and the license.
+
+</details>
 
 ## Troubleshooting
 
@@ -303,7 +319,7 @@ The `build/` folder is generated by the build and is not part of the repository.
 QuickQuit only works on macOS. npm refuses to install it on Windows and Linux.
 
 **`npm install -g quickquit` finished, but QuickQuit is not in the Dock.**
-npm skipped the setup step. Run `quickquit install`. See [Option 1](#option-1-npm) for why this happens.
+npm skipped the setup step. Run `quickquit install`. See [Option 3](#option-3-npm) for why this happens.
 
 **npm warns that `quickquit` has install scripts "not yet covered by allowScripts".**
 That is npm asking you to approve the setup step, which is described under [What installation does](#what-installation-does). Approve it with `npm install -g quickquit --allow-scripts=quickquit`, or ignore the warning and run `quickquit install` if the app did not start.
@@ -321,7 +337,7 @@ Update the Command Line Tools in **System Settings → General → Software Upda
 The installer was run without a desktop session, for example over SSH. Log in at the Mac's screen and run the installer again.
 
 **"Install QuickQuit.command" cannot be opened because the developer cannot be verified.**
-See step 4 of [Option 3](#option-3-download-and-double-click), or use [Option 2](#option-2-terminal), which avoids this prompt.
+See step 4 of [Option 2](#option-2-download-and-double-click), or use [Option 1](#option-1-terminal), which avoids this prompt.
 
 **Nothing happens when I press Control+Shift+Q.**
 Run `quickquit status` or `pgrep -lf QuickQuit`. If QuickQuit is not running, run the installer again. If it is running, another app may own the shortcut. QuickQuit shows an alert about this only once and then retries every 30 seconds; quit the other app or change its shortcut and QuickQuit takes over.
