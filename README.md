@@ -438,4 +438,4 @@ QuickQuit is released under the [MIT License](LICENSE).
 
 ## Maintainer
 
-QuickQuit is owned and maintained by **Jayesh Choudhary** ([@choudharyjayesh668](https://github.com/choudharyjayesh668)).
+QuickQuit is owned by **Jayesh Choudhary** ([@choudharyjayesh668](https://github.com/choudharyjayesh668)). Maintainers are: **Jayesh Choudhary** and **Md Afanul Haque** ([@md786-dotcom](https://github.com/md786-dotcom))
