@@ -49,9 +49,10 @@ You need:
 - macOS 13 or newer
 - Apple Command Line Tools with a Swift 6 compiler (`xcode-select --install`). Full Xcode is not required.
 - Git
-- [Node.js](https://nodejs.org/) 18 or newer, to run the tests of the `quickquit` command
+- [Bun](https://bun.sh/) 1.4.5 or newer, to run the development build and test scripts
+- [Node.js](https://nodejs.org/) 18 or newer, to verify the published CLI's Node.js compatibility
 
-There are no third-party dependencies, so there is nothing to download with `npm install`.
+There are no third-party dependencies, so there is nothing to download with `bun install`.
 
 Check your tools:
 
@@ -63,18 +64,19 @@ xcode-select -p
 Build and test:
 
 ```sh
-./build.sh    # creates build/QuickQuit.app
-npm test      # runs the Swift unit tests and the command-line unit tests
+bun run build  # creates build/QuickQuit.app
+bun run test   # runs the Swift unit tests and the command-line unit tests
 ```
 
 `npm test` runs two suites, which you can also run on their own:
 
 ```sh
-./test.sh            # Swift unit tests for the quit policy (needs no Node.js)
-npm run test:cli     # unit tests for the quickquit command and the npm postinstall step
+bun run test:swift   # Swift unit tests for the quit policy
+bun run test:cli     # command-line and npm postinstall unit tests, using Bun
+node --test Tests/cli.test.js # verify compatibility with the supported Node.js runtime
 ```
 
-Neither suite installs, launches, or removes anything on your Mac. Running `npm install` inside the repository does not set up the app either: the `postinstall` step only acts on a global install (`npm install -g`).
+Neither suite installs, launches, or removes anything on your Mac. Running `bun install` inside the repository does not set up the app either: there are no external dependencies, and the npm `postinstall` step only acts on a global install (`npm install -g`).
 
 To try your build without installing it:
 
@@ -223,7 +225,7 @@ The [.editorconfig](.editorconfig) file sets indentation and line endings for ed
 
 CI runs on every pull request, on macOS 15 (Apple silicon and Intel) and macOS 26. It:
 
-- lints the shell scripts and runs the command-line unit tests on Node.js 18;
+- uses Bun for development tests and builds, and checks Node.js 18 compatibility for the published CLI;
 - runs all unit tests, builds the app with warnings treated as errors, and verifies the app bundle;
 - installs the packed npm package globally, checks that QuickQuit is running, installs it a second time to check that nothing is duplicated, and then checks that `quickquit uninstall` removes everything.
 
@@ -283,7 +285,7 @@ Release steps for the maintainer:
 3. Check what would be published with `npm pack --dry-run`. Only `Sources/`, `scripts/`, `bin/`, `lib/`, `build.sh`, `package.json`, the README, and the license should be listed.
 4. Commit, tag the commit `vMAJOR.MINOR.PATCH`, and push the tag.
 5. Publish a GitHub release with notes that state the supported macOS versions and known limitations.
-6. Publish to npm with `npm publish`. The `prepublishOnly` script runs the tests first and stops the publish if they fail. After the first publish, remove the "Not on the npm registry yet" note from the README.
+6. Publish to npm with `npm publish`. The `prepublishOnly` script runs `bun run test` first and stops the publish if the tests fail. Maintainers need Bun installed to publish; npm users do not need Bun. After the first publish, remove the "Not on the npm registry yet" note from the README.
 
 Only the maintainer publishes releases and npm packages. Builds are ad-hoc signed and must not be described as notarized or Apple-approved.
 
