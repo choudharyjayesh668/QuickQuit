@@ -7,6 +7,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-30
+
 ### Added
 
 - Optional **Also close Finder windows** setting, off by default. When it is on, Control+Shift+Q also closes Finder's windows; Finder itself keeps running. macOS asks once for permission to let QuickQuit control Finder. It can also be turned on with `defaults write local.quickquit.QuickQuit CloseFinderWindows -bool true`.
