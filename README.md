@@ -70,8 +70,8 @@ QuickQuit is compiled with a macOS 13.0 deployment target. [GitHub Actions](.git
 
 - A Mac running macOS 13 or newer, where you are logged in at the desktop (not over SSH).
 - Apple Command Line Tools with a Swift 6 compiler. Full Xcode is not required.
-- For the npm installation only: [Node.js](https://nodejs.org/) 18 or newer, which includes npm.
-- For development and tests: [Bun](https://bun.sh/) 1.4.5 or newer.
+- For installing with Bun, development, and tests, use [Bun](https://bun.sh/) 1.4.5 or newer.
+- For installing with npm, use [Node.js](https://nodejs.org/) 18 or newer, which includes npm.
 
 Open **Terminal** (press Command+Space, type `Terminal`, press Return) and check your tools:
 
@@ -90,7 +90,7 @@ If `swift --version` shows a version older than 6, update the Command Line Tools
 
 ## Installation
 
-There are three ways to install QuickQuit. They all do the same thing and can replace one another: each builds the app on your Mac and sets it up the same way.
+Each installation method builds the app on your Mac and sets it up the same way.
 
 ### Option 1: Terminal
 
@@ -110,9 +110,6 @@ cd QuickQuit
    - **macOS 13 or 14:** Control-click the file, choose **Open**, then click **Open** again.
 
 ### Option 3: npm
-
-> [!NOTE]
-> QuickQuit is available on npm. Install it using `npm install -g quickquit`.
 
 ```sh
 npm install -g quickquit
@@ -134,12 +131,24 @@ npm skips the setup step when install scripts are turned off (`--ignore-scripts`
 
 Do not use `sudo` for QuickQuit's setup. If your npm needs `sudo` for global installs, run `sudo npm install -g quickquit` and then `quickquit install` as your normal user.
 
+### Option 4: Bun
+
+Bun support requires a release that includes the Bun launcher. To use the code in this checkout, see the [local package example](#examples).
+
+```sh
+bun add -g quickquit --ignore-scripts
+quickquit install
+quickquit status
+```
+
+Bun installs the command from the npm registry. The separate `quickquit install` command builds, installs, and starts the app. This option works with Bun alone for the command-line runtime.
+
 ### What installation does
 
 Every option runs the same script, [`scripts/install.sh`](scripts/install.sh). In order, it:
 
 1. Stops if the system is not macOS, if it is run as root, or if the Command Line Tools are missing. Nothing is changed in those cases.
-2. Builds `QuickQuit.app` from the Swift source. With npm the build happens in a temporary folder that is deleted afterwards.
+2. Builds `QuickQuit.app` from the Swift source. The `quickquit` command puts the app bundle in a temporary folder that is deleted afterwards.
 3. Chooses where to install: `/Applications` if you can write to it, otherwise `~/Applications`. It never asks for a password.
 4. Stops any running copy of QuickQuit and unloads its LaunchAgent.
 5. Deletes the previous `QuickQuit.app` from both Applications folders and copies the new one into place, so there is only ever one copy.
@@ -150,19 +159,20 @@ Because of steps 4 to 6, running any installer again is safe. You never end up w
 
 macOS may show a one-time **Background Items Added** notification. That is the LaunchAgent.
 
-With npm, the files of the package itself (the `quickquit` command and the source code) go into npm's global folder. Run `npm root -g` to see where that is.
+For a global package install, `bun pm bin -g` prints Bun's command directory and `npm root -g` prints npm's package directory.
 
 ## Updating
 
 | Installed with | To update |
 | --- | --- |
+| Bun | `bun add -g quickquit@latest --ignore-scripts`, then `quickquit install` |
 | npm | `npm install -g quickquit@latest` |
 | Terminal | `git pull`, then `./Install\ QuickQuit.command` |
 | ZIP download | Download the ZIP again and double-click **Install QuickQuit.command** |
 
 **From QuickQuit itself:** open its settings (click its Dock icon) and click **Check for Updates…**. QuickQuit compares the commit it was built from with the newest commit on this repository's `main` branch. If `main` has changed, **Install** downloads that commit, builds it on your Mac with the same installer, and restarts QuickQuit, in about a minute. Your Keep Open list and settings stay. If the build fails, QuickQuit keeps running the version you had and offers to show the log. QuickQuit never checks by itself.
 
-This installs whatever is on `main`, which can be newer than the latest npm release. A copy installed with npm, or from a ZIP download, doesn't know which commit it was built from, so the first check always offers an update.
+This installs whatever is on `main`, which can be newer than the latest npm release. A copy installed with Bun or npm, or from a ZIP download, doesn't know which commit it was built from, so the first check always offers an update.
 
 Updating runs the installation steps above again: the old app is stopped and replaced by the new build, and the LaunchAgent is rewritten. With npm, run `quickquit install` afterwards if npm skipped the setup step.
 
@@ -170,10 +180,11 @@ Updating runs the installation steps above again: the old app is stopped and rep
 
 | Installed with | To remove |
 | --- | --- |
+| Bun | `quickquit uninstall`, then `bun remove -g quickquit` |
 | npm | `quickquit uninstall`, then `npm uninstall -g quickquit` |
 | Terminal or ZIP download | Double-click **Uninstall QuickQuit.command**, or run `./Uninstall\ QuickQuit.command` |
 
-Both run [`scripts/uninstall.sh`](scripts/uninstall.sh), which:
+The uninstallers run [`scripts/uninstall.sh`](scripts/uninstall.sh), which:
 
 1. Unloads the LaunchAgent, so QuickQuit no longer starts at login or reopens.
 2. Deletes `~/Library/LaunchAgents/local.quickquit.QuickQuit.plist`.
@@ -181,7 +192,7 @@ Both run [`scripts/uninstall.sh`](scripts/uninstall.sh), which:
 4. Deletes `QuickQuit.app` from `/Applications` and `~/Applications`.
 5. Deletes QuickQuit's saved preferences, including the Keep Open list.
 
-**With npm, run `quickquit uninstall` first.** npm does not run any script when a package is removed, so `npm uninstall -g quickquit` on its own removes only the `quickquit` command and leaves the app installed and running. If you already removed the package, either reinstall it and run `quickquit uninstall`, or use **Uninstall QuickQuit.command** from this repository.
+**With Bun or npm, run `quickquit uninstall` first.** Removing the package on its own leaves the app installed and running. If you already removed the package, either reinstall it and run `quickquit uninstall`, or use **Uninstall QuickQuit.command** from this repository.
 
 ## Setup
 
@@ -238,7 +249,7 @@ Control+Shift+Q follows the physical position of the Q key on a US keyboard. On 
 
 ## Commands
 
-The npm package adds a `quickquit` command:
+Installing with Bun or npm adds the `quickquit` command. The launcher uses Bun when it is available and otherwise uses Node.js.
 
 | Command | What it does |
 | --- | --- |
@@ -254,7 +265,7 @@ The command only manages the installation. It does not quit apps; only the keybo
 
 **End of the day.** Safari, Mail, Notes, and a TextEdit document with unsaved changes are open. Press Control+Shift+Q: Safari, Mail, and Notes quit, TextEdit asks whether to save, and Finder stays open.
 
-**Check that QuickQuit is installed and running** (npm installation):
+**Check that QuickQuit is installed and running** (Bun or npm installation):
 
 ```sh
 quickquit status
@@ -266,32 +277,35 @@ LaunchAgent:  loaded (starts at login, reopens after it exits)
 Running:      yes
 ```
 
-**Check without the npm command:**
+**Check with macOS commands**
 
 ```sh
 pgrep -lf QuickQuit
 defaults read /Applications/QuickQuit.app/Contents/Info CFBundleShortVersionString
 ```
 
-**Install the npm package from a clone, before it is published:**
+**Install a local build of the package with Bun**
 
 ```sh
 git clone https://github.com/choudharyjayesh668/QuickQuit.git
 cd QuickQuit
-npm pack
-npm install -g ./quickquit-*.tgz
+bun pm pack
+bun add -g ./quickquit-*.tgz --ignore-scripts
+quickquit install
 ```
 
 **Install the command without setting up the app:**
 
 ```sh
+bun add -g quickquit --ignore-scripts
+# Or with npm:
 QUICKQUIT_SKIP_POSTINSTALL=1 npm install -g quickquit
 ```
 
 **Build and try it without installing:**
 
 ```sh
-./build.sh
+bun run build
 open build/QuickQuit.app
 ```
 
@@ -300,7 +314,7 @@ Only one copy runs at a time. If an installed copy is already running, the secon
 **Run the tests:**
 
 ```sh
-npm test
+bun run test
 ```
 
 ## Project structure
@@ -322,7 +336,8 @@ QuickQuit/
 │   ├── uninstall.sh             Removes the app and the LaunchAgent
 │   └── postinstall.js           Runs install.sh after a global npm install
 ├── bin/
-│   └── quickquit.js             The quickquit command
+│   ├── quickquit                Launches the command with Bun or Node.js
+│   └── quickquit.js             JavaScript entry point for the command
 ├── lib/
 │   └── quickquit.js             Logic behind the command and the npm postinstall step
 ├── Tools/
@@ -359,7 +374,7 @@ The `build/` folder is generated by the build and is not part of the repository.
 QuickQuit only works on macOS. npm refuses to install it on Windows and Linux.
 
 **`npm install -g quickquit` finished, but QuickQuit is not in the Dock.**
-npm skipped the setup step. Run `quickquit install`. See [Option 3](#option-3-npm) for why this happens.
+npm may have skipped the setup step. Run `quickquit install`. See [Option 3](#option-3-npm) for why this happens.
 
 **npm warns that `quickquit` has install scripts "not yet covered by allowScripts".**
 That is npm asking you to approve the setup step, which is described under [What installation does](#what-installation-does). Approve it with `npm install -g quickquit --allow-scripts=quickquit`, or ignore the warning and run `quickquit install` if the app did not start.
@@ -404,7 +419,7 @@ Still stuck? See [SUPPORT.md](SUPPORT.md).
 - It does not request Accessibility or Input Monitoring access, and nothing it does needs `sudo`.
 - If you turn on **Also close Finder windows** in Settings (off by default), QuickQuit sends Finder one Apple Event, "close every window", each time you press the shortcut. macOS asks for your permission (Automation) the first time. QuickQuit sends Finder nothing else and controls no other app this way.
 - Every installer compiles the app on your Mac. The result is ad-hoc signed and not notarized, so only install it from source you trust.
-- The npm package runs a `postinstall` script. For a global install on macOS it does exactly what is listed under [What installation does](#what-installation-does). For any other kind of install it does nothing. Set `QUICKQUIT_SKIP_POSTINSTALL=1` or use `--ignore-scripts` to turn it off.
+- A global npm install runs the app setup through `postinstall`. Set `QUICKQUIT_SKIP_POSTINSTALL=1` or use `--ignore-scripts` to turn it off. The documented Bun install runs setup when you call `quickquit install`. See [What installation does](#what-installation-does).
 - To report a vulnerability, follow [SECURITY.md](SECURITY.md). Please do not open a public issue for security problems.
 
 ## Contributing

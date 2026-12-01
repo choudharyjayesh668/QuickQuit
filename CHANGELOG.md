@@ -7,6 +7,14 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- Bun can install and run the `quickquit` command without Node.js.
+
+### Fixed
+
+- Global installs from an already-built checkout use a fresh Swift module cache, so copied caches no longer break local builds.
+
 ## [1.2.0] - 2026-11-30
 
 ### Added

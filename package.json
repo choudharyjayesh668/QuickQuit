@@ -23,11 +23,12 @@
   "os": [
     "darwin"
   ],
+  "packageManager": "bun@1.4.5",
   "engines": {
     "node": ">=18"
   },
   "bin": {
-    "quickquit": "bin/quickquit.js"
+    "quickquit": "bin/quickquit"
   },
   "files": [
     "bin/",
@@ -43,8 +44,9 @@
     "test": "bun run test:swift && bun run test:cli",
     "test:swift": "./test.sh",
     "test:cli": "bun test Tests/cli.test.js",
+    "test:package": "./Tests/package-cache.test.sh",
     "test:finder": "./Tests/finder-windows.e2e.sh",
-    "postinstall": "node scripts/postinstall.js",
+    "postinstall": "case \"$npm_config_global:$npm_config_user_agent\" in :bun/*|false:bun/*) ;; *) node scripts/postinstall.js ;; esac",
     "prepublishOnly": "bun run test"
   }
 }

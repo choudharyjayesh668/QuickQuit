@@ -2,11 +2,13 @@
 
 // Unit tests for the quickquit command and the npm postinstall step.
 // Run with: bun test Tests/cli.test.js or node --test Tests/cli.test.js
-// Every system call is replaced by a fake, so these tests never build,
-// install, launch, or remove anything, and they run on any operating system.
+// Installation calls are replaced by fakes. The launcher test runs the CLI
+// from a temporary directory with harmless arguments.
 
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 
@@ -91,6 +93,7 @@ test('uninstall runs scripts/uninstall.sh and explains how to remove the command
     const deps = fakeDeps();
     assert.equal(main(['uninstall'], deps), 0);
     assert.deepEqual(scriptsRun(deps), [path.join('scripts', 'uninstall.sh')]);
+    assert.match(deps.out.join('\n'), /bun remove -g quickquit/);
     assert.match(deps.out.join('\n'), /npm uninstall -g quickquit/);
 });
 
@@ -202,15 +205,44 @@ test('package.json is ready to publish and points at files that exist', () => {
     assert.equal(pkg.private, undefined);
     assert.deepEqual(pkg.os, ['darwin']);
     assert.equal(pkg.license, 'MIT');
-    assert.equal(pkg.scripts.postinstall, 'node scripts/postinstall.js');
-    assert.ok(fs.existsSync(path.join(ROOT, pkg.bin.quickquit)));
+    fs.accessSync(path.join(ROOT, pkg.bin.quickquit), fs.constants.X_OK);
     for (const entry of pkg.files) {
         assert.ok(fs.existsSync(path.join(ROOT, entry)), `${entry} is listed in "files"`);
     }
-    for (const needed of ['scripts/install.sh', 'scripts/uninstall.sh', 'scripts/postinstall.js',
+    for (const needed of [pkg.bin.quickquit, 'bin/quickquit.js', 'scripts/install.sh',
+        'scripts/uninstall.sh', 'scripts/postinstall.js',
         'build.sh', 'Sources/main.swift', 'Sources/QuitPolicy.swift']) {
         assert.ok(fs.existsSync(path.join(ROOT, needed)), `${needed} exists`);
         assert.ok(pkg.files.some((entry) => needed === entry || needed.startsWith(entry)),
             `${needed} is covered by "files"`);
+    }
+});
+
+test('the linked CLI ignores project Bun config and falls back to Node for older Bun', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'quickquit-cli-test-'));
+    try {
+        const launcher = path.join(dir, 'quickquit');
+        fs.symlinkSync(path.join(ROOT, pkg.bin.quickquit), launcher);
+        if (process.versions.bun) {
+            fs.symlinkSync(process.execPath, path.join(dir, 'bun'));
+            fs.writeFileSync(path.join(dir, 'node'), '#!/bin/sh\nexit 94\n', { mode: 0o755 });
+            fs.writeFileSync(path.join(dir, 'bunfig.toml'), 'preload = ["./preload.js"]\n');
+            fs.writeFileSync(path.join(dir, 'preload.js'), 'process.exit(92);\n');
+        } else {
+            fs.symlinkSync(process.execPath, path.join(dir, 'node'));
+            fs.writeFileSync(path.join(dir, 'bun'),
+                '#!/bin/sh\nif [ "$1" = --help ]; then echo "Usage: bun [command]"; else exit 93; fi\n',
+                { mode: 0o755 });
+        }
+
+        const result = spawnSync(launcher, ['--version'], {
+            cwd: dir,
+            env: { HOME: dir, PATH: `${dir}:/usr/bin:/bin` },
+            encoding: 'utf8',
+        });
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(result.stdout.trim(), VERSION);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
     }
 });
