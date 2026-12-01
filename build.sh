@@ -28,20 +28,26 @@ MIN_MACOS="13.0"
 
 BUILD_DIR="${QUICKQUIT_BUILD_DIR:-build}"
 APP="$BUILD_DIR/QuickQuit.app"
+# Swift's precompiled modules embed the cache's absolute path.
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/quickquit-build.XXXXXX")"
+trap 'rm -rf "$WORK_DIR"' EXIT
+ICONSET="$WORK_DIR/QuickQuit.iconset"
+MODULE_CACHE="$WORK_DIR/ModuleCache"
+
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "build/QuickQuit.iconset"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$ICONSET"
 
 # Build the standard multi-resolution macOS icon from the supplied source PNG.
 for SIZE in 16 32 64 128 256 512 1024; do
-    sips -s format png -z "$SIZE" "$SIZE" QuickQuit.png --out "build/QuickQuit.iconset/icon_${SIZE}x${SIZE}.png" >/dev/null
+    sips -s format png -z "$SIZE" "$SIZE" QuickQuit.png --out "$ICONSET/icon_${SIZE}x${SIZE}.png" >/dev/null
 done
-swift -module-cache-path "build/ModuleCache" Tools/create-icns.swift "build/QuickQuit.iconset" "$APP/Contents/Resources/QuickQuit.icns"
-rm -rf "build/QuickQuit.iconset"
+swift -module-cache-path "$MODULE_CACHE" Tools/create-icns.swift "$ICONSET" "$APP/Contents/Resources/QuickQuit.icns"
 
 # The deployment target makes the compiler check that every API used exists on
 # the oldest supported macOS, and keeps the binary in line with Info.plist.
 # shellcheck disable=SC2086  # SWIFTFLAGS is intentionally split into words
-if ! swiftc -O -swift-version 6 -target "$(uname -m)-apple-macos$MIN_MACOS" ${SWIFTFLAGS:-} \
+if ! swiftc -O -swift-version 6 -module-cache-path "$MODULE_CACHE" \
+    -target "$(uname -m)-apple-macos$MIN_MACOS" ${SWIFTFLAGS:-} \
     Sources/*.swift -o "$APP/Contents/MacOS/QuickQuit"; then
     echo >&2
     echo "The build failed. QuickQuit needs a Swift 6 compiler; this Mac has:" >&2

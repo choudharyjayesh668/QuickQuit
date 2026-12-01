@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+
+# Both package managers link this launcher from their global bin directory.
+launcher="$(realpath "$0")"
+cli="${launcher%/*}/quickquit.js"
+
+# Older Bun releases cannot disable automatic .env loading.
+if [[ "$(bun --help 2>/dev/null)" == *--no-env-file* ]]; then
+    exec bun --no-env-file --config=/dev/null "$cli" "$@"
+fi
+if command -v node >/dev/null 2>&1; then
+    exec node "$cli" "$@"
+fi
+echo "QuickQuit's command requires Bun 1.4.5 or Node.js 18 (or newer) on PATH." >&2
+exit 127

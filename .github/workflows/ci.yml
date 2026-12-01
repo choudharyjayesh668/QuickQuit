@@ -34,35 +34,33 @@ jobs:
         uses: actions/checkout@v7
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
       - name: Check shell syntax
         run: |
-          for script in build.sh test.sh Tests/finder-windows.e2e.sh scripts/install.sh scripts/uninstall.sh \
-            "Install QuickQuit.command" "Uninstall QuickQuit.command"; do
+          for script in build.sh test.sh Tests/finder-windows.e2e.sh Tests/package-cache.test.sh \
+            scripts/install.sh scripts/uninstall.sh bin/quickquit "Install QuickQuit.command" "Uninstall QuickQuit.command"; do
             bash -n "$script"
           done
       - name: Run ShellCheck
         run: |
-          shellcheck build.sh test.sh Tests/finder-windows.e2e.sh scripts/install.sh scripts/uninstall.sh \
-            "Install QuickQuit.command" "Uninstall QuickQuit.command"
+          shellcheck build.sh test.sh Tests/finder-windows.e2e.sh Tests/package-cache.test.sh \
+            scripts/install.sh scripts/uninstall.sh bin/quickquit "Install QuickQuit.command" "Uninstall QuickQuit.command"
       - name: Check scripts are executable
         run: |
-          for script in build.sh test.sh Tests/finder-windows.e2e.sh scripts/install.sh scripts/uninstall.sh bin/quickquit.js \
-            "Install QuickQuit.command" "Uninstall QuickQuit.command"; do
+          for script in build.sh test.sh Tests/finder-windows.e2e.sh Tests/package-cache.test.sh \
+            scripts/install.sh scripts/uninstall.sh bin/quickquit "Install QuickQuit.command" "Uninstall QuickQuit.command"; do
             test -x "$script" || { echo "::error file=$script::$script is not executable"; exit 1; }
           done
-      # Node.js 18 is the oldest version package.json claims to support.
+      - name: Run command-line unit tests on Bun
+        run: bun run test:cli
+      - name: Validate the package file list
+        run: bun pm pack --dry-run
+      # Node.js 18 is the oldest runtime supported for npm installs.
       - name: Set up Node.js 18
         uses: actions/setup-node@v7
         with:
           node-version: 18
-      - name: Run command-line unit tests on Bun
-        run: bun test Tests/cli.test.js
       - name: Verify Node.js 18 compatibility
         run: node --test Tests/cli.test.js
-      - name: Validate package.json and its file list
-        run: npm pack --dry-run
 
   build:
     name: Build and test (${{ matrix.os }})
@@ -78,19 +76,16 @@ jobs:
         uses: actions/checkout@v7
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
       - name: Show tool versions
         run: |
           sw_vers
           uname -m
           swift --version
-          node --version
-          npm --version
+          bun --version
       - name: Run Swift and command-line unit tests
         run: bun run test
       - name: Build QuickQuit
-        run: ./build.sh
+        run: bun run build
       - name: Validate app metadata and signature
         run: |
           plutil -lint build/QuickQuit.app/Contents/Info.plist
@@ -109,21 +104,43 @@ jobs:
           vtool -show-build build/QuickQuit.app/Contents/MacOS/QuickQuit | tee build-version.txt
           grep -Eq 'minos 13\.0$' build-version.txt
 
-  npm-install:
-    name: npm install -g (${{ matrix.os }})
+  package-install:
+    name: Global install with ${{ matrix.manager }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [macos-15, macos-15-intel, macos-26]
+        manager: [bun, npm]
+    env:
+      QUICKQUIT_PACKAGE_MANAGER: ${{ matrix.manager }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7
-      # Uses the runner's Homebrew Node: its global folder belongs to the runner user, so no sudo.
-      - name: Pack the npm package
+      - name: Set up Bun
+        if: matrix.manager == 'bun'
+        uses: oven-sh/setup-bun@v2
+      - name: Verify package builds from clean and previously built checkouts
+        run: ./Tests/package-cache.test.sh "$QUICKQUIT_PACKAGE_MANAGER"
+      - name: Pack with Bun
+        if: matrix.manager == 'bun'
+        run: bun pm pack
+      # Keep using the runner's Homebrew Node for the npm compatibility check.
+      - name: Pack with npm
+        if: matrix.manager == 'npm'
         run: npm pack
       - name: Install globally from the tarball
-        run: npm install -g ./quickquit-*.tgz --foreground-scripts
+        run: |
+          if [ "$QUICKQUIT_PACKAGE_MANAGER" = bun ]; then
+            bun add -g ./quickquit-*.tgz --ignore-scripts
+            global_bin="$(bun pm bin -g)"
+            echo "$global_bin" >> "$GITHUB_PATH"
+            export PATH="$global_bin:$(dirname "$(command -v bun)"):/usr/bin:/bin:/usr/sbin:/sbin"
+            test "$(quickquit --version)" = "$(plutil -extract version raw -o - package.json)"
+            quickquit install
+          else
+            npm install -g ./quickquit-*.tgz --foreground-scripts
+          fi
       - name: QuickQuit is installed, loaded, and running
         run: |
           quickquit status
@@ -131,7 +148,12 @@ jobs:
           test -f "$HOME/Library/LaunchAgents/local.quickquit.QuickQuit.plist"
       - name: Installing again leaves one app, one LaunchAgent, and one process
         run: |
-          npm install -g ./quickquit-*.tgz --foreground-scripts
+          if [ "$QUICKQUIT_PACKAGE_MANAGER" = bun ]; then
+            bun add -g ./quickquit-*.tgz --ignore-scripts
+            quickquit install
+          else
+            npm install -g ./quickquit-*.tgz --foreground-scripts
+          fi
           quickquit status
           test "$(pgrep -x QuickQuit | wc -l | tr -d ' ')" = 1
           test "$(find "$HOME/Library/LaunchAgents" -iname '*quickquit*' | wc -l | tr -d ' ')" = 1
@@ -172,4 +194,8 @@ jobs:
         run: |
           killall Calculator TextEdit || true
           quickquit uninstall || true
-          npm uninstall -g quickquit || true
+          if [ "$QUICKQUIT_PACKAGE_MANAGER" = bun ]; then
+            bun remove -g quickquit || true
+          else
+            npm uninstall -g quickquit || true
+          fi

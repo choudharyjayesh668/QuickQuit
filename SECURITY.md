@@ -46,7 +46,7 @@ In scope: the Swift source in `Sources/`, the build, install, and uninstall scri
 Known characteristics that are not vulnerabilities:
 
 - QuickQuit is ad-hoc signed and is not Developer ID signed or notarized. This is documented in the [README](README.md#security-and-privacy).
-- The npm package runs a `postinstall` script that builds and installs the app on a global install. This is documented in the [README](README.md#what-installation-does) and can be turned off with `--ignore-scripts` or `QUICKQUIT_SKIP_POSTINSTALL=1`.
+- A global npm install runs a `postinstall` script that builds and installs the app. It can be turned off with `--ignore-scripts` or `QUICKQUIT_SKIP_POSTINSTALL=1`. The documented Bun install runs the same setup through `quickquit install`. See the [README](README.md#what-installation-does).
 - **Check for Updates…** in QuickQuit's settings runs only when the user clicks it. It reads the newest commit on `main` from `api.github.com`. If the user then clicks **Install**, it downloads that commit from `codeload.github.com` over HTTPS and runs its `scripts/install.sh`, which builds and installs it without `sudo`. Anyone who can push to `main` can therefore change what that installs, just as they can for a fresh clone. This is documented in the [README](README.md#security-and-privacy).
 - The optional Finder window closing (off by default, turned on in QuickQuit's settings) sends Finder a "close every window" Apple Event. macOS asks the user for Automation permission before allowing it. This is documented in the [README](README.md#close-finder-windows).
 - Any app running under the same user account can register the same keyboard shortcut first, or send quit requests to other apps. That is standard macOS behavior.

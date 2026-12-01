@@ -50,9 +50,9 @@ You need:
 - Apple Command Line Tools with a Swift 6 compiler (`xcode-select --install`). Full Xcode is not required.
 - Git
 - [Bun](https://bun.sh/) 1.4.5 or newer, to run the development build and test scripts
-- [Node.js](https://nodejs.org/) 18 or newer, to verify the published CLI's Node.js compatibility
+- [Node.js](https://nodejs.org/) 18 or newer, only when checking npm and Node.js compatibility
 
-There are no third-party dependencies, so there is nothing to download with `bun install`.
+There are no third-party dependencies. Build and test commands can run directly after cloning, and Bun does not generate a lockfile for the empty dependency graph.
 
 Check your tools:
 
@@ -190,8 +190,8 @@ Shell scripts:
 - Scripts must pass [ShellCheck](https://www.shellcheck.net/). CI runs it; to run it locally, install it (for example with `brew install shellcheck`) and run:
 
   ```sh
-  shellcheck build.sh test.sh Tests/finder-windows.e2e.sh scripts/install.sh scripts/uninstall.sh \
-    "Install QuickQuit.command" "Uninstall QuickQuit.command"
+  shellcheck build.sh test.sh Tests/finder-windows.e2e.sh Tests/package-cache.test.sh \
+    scripts/install.sh scripts/uninstall.sh bin/quickquit "Install QuickQuit.command" "Uninstall QuickQuit.command"
   ```
 
 - Installation logic lives only in `scripts/install.sh` and `scripts/uninstall.sh`. The `.command` files and the `quickquit` command are thin wrappers around them; do not duplicate the logic there.
@@ -199,7 +199,7 @@ Shell scripts:
 
 JavaScript (the `quickquit` command):
 
-- Plain Node.js with no dependencies, written in CommonJS, and compatible with Node.js 18.
+- Dependency-free CommonJS runs on Bun and stays compatible with Node.js 18 for npm users.
 - Indent with 4 spaces.
 - Code that touches the system goes through the `deps` object in `lib/quickquit.js`, so that it can be replaced in tests.
 - The `postinstall` step must do nothing unless the install is global, on macOS, and not running as root.
@@ -211,25 +211,144 @@ The [.editorconfig](.editorconfig) file sets indentation and line endings for ed
 - `bun run build` and `bun run test` must both succeed before you open a pull request.
 - Add or update unit tests in `Tests/main.swift` when you change which apps are asked to quit.
 - Add or update unit tests in `Tests/cli.test.js` when you change the `quickquit` command or the `postinstall` step.
-- If you change the install or uninstall scripts, test them on your own Mac and describe what you did in the pull request. To test the npm route the way a user gets it:
-
-  ```sh
-  npm pack
-  npm install -g ./quickquit-*.tgz --foreground-scripts
-  quickquit status
-  quickquit uninstall
-  npm uninstall -g quickquit
-  ```
-
-- If you change how Finder's windows are closed, run `bun run test:finder`. It runs the real code against your Finder: it closes every Finder window, then reopens the folders that were open. It never presses the shortcut. Your terminal needs permission to control Finder (**System Settings → Privacy & Security → Automation**).
-- The global shortcut has no automated test. Never test it while unsaved work is open.
+- Run `bun run test:package` and `bun run test:package npm` for build or packaging changes. These check signed builds and tarball contents from clean and previously built checkouts in temporary directories.
+- Use the [macOS desktop checks](#macos-desktop-checks) for changes to the installers, LaunchAgent, Finder integration, or keyboard shortcut. Describe the checks you ran in the pull request.
 
 CI runs on every pull request, on macOS 15 (Apple silicon and Intel) and macOS 26. It:
 
 - uses Bun for development tests and builds, and checks Node.js 18 compatibility for the published CLI;
 - runs all unit tests, builds the app with warnings treated as errors, and verifies the app bundle;
 - runs the Finder window test against the runner's Finder;
-- installs the packed npm package globally, checks that QuickQuit is running, installs it a second time to check that nothing is duplicated, and then checks that `quickquit uninstall` removes everything.
+- installs the package globally with both Bun and npm, checks that QuickQuit is running, reinstalls it to check for duplicates, and checks that `quickquit uninstall` removes the app and its LaunchAgent.
+
+### macOS desktop checks
+
+Run these blocks from the repository in **Terminal.app** while logged in at the desktop. Save your work and close other apps and Finder windows before testing. Use a Mac or VM with no existing QuickQuit installation or preferences because the uninstaller removes both.
+
+**Prepare a local tarball and separate package directories**
+
+```sh
+qq_label=local.quickquit.QuickQuit
+qq_service="gui/$(id -u)/$qq_label"
+qq_agent="$HOME/Library/LaunchAgents/$qq_label.plist"
+qq_system_path=/usr/bin:/bin:/usr/sbin:/sbin
+qq_clean() {
+    test ! -e /Applications/QuickQuit.app &&
+        test ! -e "$HOME/Applications/QuickQuit.app" &&
+        test ! -e "$qq_agent" &&
+        ! launchctl print "$qq_service" >/dev/null 2>&1 &&
+        ! pgrep -x QuickQuit >/dev/null &&
+        ! defaults read "$qq_label" >/dev/null 2>&1
+}
+qq_clean && qq_tmp="$(mktemp -d "${TMPDIR:-/tmp}/quickquit-desktop.XXXXXX")" &&
+    mkdir -p "$qq_tmp/bun-bin" "$qq_tmp/bun-global" &&
+    ln -s "$(command -v bun)" "$qq_tmp/bun-bin/bun" &&
+    qq_tar="$(bun pm pack --quiet --destination "$qq_tmp")" &&
+    printf 'Test package: %s\n' "$qq_tar"
+```
+
+Continue only after the test package path prints. Keep using the same Terminal session. Each check should succeed before you continue.
+
+**Test Finder directly and install with Bun**
+
+```sh
+QUICKQUIT_BUILD_DIR="$qq_tmp/build" bun run test:finder
+
+qq_bun() {
+    PATH="$qq_tmp/bun-bin:$qq_system_path" BUN_INSTALL_BIN="$qq_tmp/bun-bin" \
+        BUN_INSTALL_GLOBAL_DIR="$qq_tmp/bun-global" "$@"
+}
+qq_running() {
+    "$@" status &&
+        test "$(pgrep -x QuickQuit | wc -l | tr -d ' ')" = 1 &&
+        { test ! -e /Applications/QuickQuit.app || test ! -e "$HOME/Applications/QuickQuit.app"; } &&
+        launchctl print "$qq_service" >/dev/null &&
+        test "$(plutil -extract RunAtLoad raw -o - "$qq_agent")" = true &&
+        test "$(plutil -extract KeepAlive raw -o - "$qq_agent")" = true
+}
+qq_bun bun add -g "$qq_tar" --ignore-scripts
+qq_bun quickquit --version
+qq_bun quickquit install
+qq_running qq_bun quickquit
+```
+
+Allow Terminal to control Finder if macOS prompts. The Finder test expects windows to stay open with the setting off and close with it on while Finder stays running.
+
+**Test the shortcut and Keep Open**
+
+```sh
+open -a Calculator
+open -a TextEdit
+open -b "$qq_label"
+```
+
+In QuickQuit’s settings, select **Calculator** and **Terminal** under **Keep apps open**. Leave **Also close Finder windows** off. Confirm Calculator and TextEdit are both running, then press **Control+Shift+Q**. Calculator and Terminal should stay open, and TextEdit should quit.
+
+```sh
+defaults read "$qq_label" KeepOpenBundleIDs
+pgrep -x Calculator
+! pgrep -x TextEdit
+```
+
+Enable **Also close Finder windows** in QuickQuit, open a test window with `open -a Finder "$qq_tmp"`, and press **Control+Shift+Q** again. Allow QuickQuit to control Finder if prompted. This time the window should close and Finder should stay running.
+
+```sh
+test "$(osascript -e 'tell application "Finder" to count windows')" = 0
+pgrep -x Finder
+```
+
+**Test reinstall, relaunch, and removal**
+
+```sh
+qq_bun bun add -g "$qq_tar" --ignore-scripts
+qq_bun quickquit install
+qq_running qq_bun quickquit
+qq_pid="$(pgrep -x QuickQuit)"
+kill -TERM "$qq_pid"
+for qq_attempt in $(seq 1 25); do
+    qq_new_pid="$(pgrep -x QuickQuit || true)"
+    if [ -n "$qq_new_pid" ] && [ "$qq_new_pid" != "$qq_pid" ]; then break; fi
+    sleep 1
+done
+test -n "$qq_new_pid" && test "$qq_new_pid" != "$qq_pid"
+qq_running qq_bun quickquit
+defaults read "$qq_label" KeepOpenBundleIDs | grep -F com.apple.calculator
+
+qq_bun quickquit uninstall
+qq_bun quickquit uninstall
+! qq_bun quickquit status
+qq_clean
+qq_bun bun remove -g quickquit
+test ! -e "$qq_tmp/bun-bin/quickquit" && test ! -L "$qq_tmp/bun-bin/quickquit"
+```
+
+For a separate login test, sign out and back in while QuickQuit is installed. Run `launchctl print "gui/$(id -u)/local.quickquit.QuickQuit"` and `pgrep -x QuickQuit`. Both should succeed before you open QuickQuit manually.
+
+**Repeat with npm and Node.js**
+
+Use the same tarball after the Bun check and cleanup. This exercises npm’s automatic setup and the CLI’s Node.js fallback.
+
+```sh
+qq_npm_exe="$(command -v npm)"
+mkdir -p "$qq_tmp/node-bin"
+ln -s "$(command -v node)" "$qq_tmp/node-bin/node"
+qq_npm() (
+    cd "$qq_tmp" || exit 1
+    PATH="$qq_tmp/node-bin:$qq_tmp/npm/bin:$qq_system_path" \
+        npm_config_prefix="$qq_tmp/npm" npm_config_cache="$qq_tmp/npm-cache" "$@"
+)
+qq_npm "$qq_npm_exe" install -g "$qq_tar" --foreground-scripts
+qq_running qq_npm quickquit
+qq_npm "$qq_npm_exe" install -g "$qq_tar" --foreground-scripts
+qq_running qq_npm quickquit
+qq_npm quickquit uninstall
+! qq_npm quickquit status
+qq_clean
+qq_npm "$qq_npm_exe" uninstall -g quickquit
+test ! -e "$qq_tmp/npm/bin/quickquit" && test ! -L "$qq_tmp/npm/bin/quickquit"
+```
+
+If npm prompts for lifecycle approval, follow its instructions to allow `quickquit` and rerun the install. For the original source installation, run `./Install\ QuickQuit.command`, verify with `qq_running ./bin/quickquit`, then run `./Uninstall\ QuickQuit.command` and `qq_clean`.
 
 ## Submitting a pull request
 
@@ -284,10 +403,10 @@ Release steps for the maintainer:
 
 1. Update `version` in `package.json` and move the `Unreleased` entries in `CHANGELOG.md` under the new version and date.
 2. Build on a supported Mac, then test installation, start at login, relaunch, shortcut registration, and uninstallation with all important work saved.
-3. Check what would be published with `npm pack --dry-run`. Only `Sources/`, `scripts/`, `bin/`, `lib/`, `build.sh`, `package.json`, the README, and the license should be listed.
+3. Check what would be published with `bun pm pack --dry-run`. The file list should include `Sources/`, `scripts/`, `bin/`, `lib/`, `Tools/`, `QuickQuit.png`, `build.sh`, `package.json`, the README, and the license.
 4. Commit, tag the commit `vMAJOR.MINOR.PATCH`, and push the tag.
 5. Publish a GitHub release with notes that state the supported macOS versions and known limitations.
-6. Publish to npm with `npm publish`. The `prepublishOnly` script runs `bun run test` first and stops the publish if the tests fail. Maintainers need Bun installed to publish; npm users do not need Bun. After the first publish, remove the "Not on the npm registry yet" note from the README.
+6. Run `bun publish` from the repository to publish to the npm registry. The `prepublishOnly` script runs `bun run test` first and stops the publish if the tests fail. npm users can continue to install with npm and Node.js.
 
 Only the maintainer publishes releases and npm packages. Builds are ad-hoc signed and must not be described as notarized or Apple-approved.
 
