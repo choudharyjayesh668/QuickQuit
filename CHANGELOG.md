@@ -7,6 +7,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-02
+
 ### Added
 
 - Bun can install and run the `quickquit` command without Node.js.
@@ -14,6 +16,10 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Fixed
 
 - Global installs from an already-built checkout use a fresh Swift module cache, so copied caches no longer break local builds.
+
+### Changed
+
+- Development, testing, and publishing use Bun. npm installation remains supported with Node.js 18 or newer.
 
 ## [1.2.0] - 2026-11-30
 
@@ -49,5 +55,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Build and test scripts support `QUICKQUIT_BUILD_DIR`.
 - Package version is managed through `package.json`.
 
-[Unreleased]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/choudharyjayesh668/QuickQuit/releases/tag/v1.1.0
