@@ -30,20 +30,18 @@ enum UpdateCheck {
 
     static func checkNow() {
         guard installer == nil else {
-            return tell("An update is already being installed", "QuickQuit restarts by itself when it is done.")
+            return tell("An update is already being installed", "QuickQuit will restart if the update finishes successfully.")
         }
         Task {
             guard let latest = await latestCommit() else {
-                return tell("Couldn’t check for updates", "QuickQuit couldn’t reach GitHub. Check your internet connection and try again.")
+                return tell("Couldn’t check for updates", "Check your internet connection and try again in a moment.")
             }
             guard latest != builtCommit else {
-                return tell("QuickQuit is up to date", "This copy was built from the newest commit on main (\(latest.prefix(7))).")
+                return tell("QuickQuit is up to date", "You are at the latest version of this application.")
             }
-            let built = builtCommit.isEmpty ? "an unknown commit" : String(builtCommit.prefix(7))
             let alert = NSAlert()
             alert.messageText = "An update is available"
-            alert.informativeText = "Main is at \(latest.prefix(7)); this copy was built from \(built). "
-                + "Install downloads main, builds it on this Mac, and restarts QuickQuit. It takes about a minute."
+            alert.informativeText = "A new update is available for QuickQuit. Install it now to get the latest improvements."
             alert.addButton(withTitle: "Install")
             alert.addButton(withTitle: "Cancel")
             NSApp.activate(ignoringOtherApps: true)
@@ -51,8 +49,8 @@ enum UpdateCheck {
         }
     }
 
-    /// Runs the downloaded commit's own installer. On success the installer restarts QuickQuit;
-    /// on failure this copy is still running, so it says so.
+    /// Runs the downloaded commit's own installer. On success, it restarts QuickQuit.
+    /// If the installer exits with an error, offer to open its log.
     private static func install(_ commit: String) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("QuickQuit-update")
         let log = dir.appendingPathComponent("update.log")
@@ -87,8 +85,8 @@ enum UpdateCheck {
                 installer = nil
                 guard status != 0 else { return } // succeeded; the new copy is starting
                 let alert = NSAlert()
-                alert.messageText = "The update couldn’t be installed"
-                alert.informativeText = "QuickQuit is still the version you had. The log shows what went wrong."
+                alert.messageText = "The update couldn’t be completed"
+                alert.informativeText = "Choose Show Log for details."
                 alert.addButton(withTitle: "Show Log")
                 alert.addButton(withTitle: "OK")
                 NSApp.activate(ignoringOtherApps: true)
