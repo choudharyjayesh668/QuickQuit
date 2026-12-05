@@ -7,13 +7,15 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-05
+
 ### Added
 
-- **Also quit background apps** lets Control+Shift+Q send normal quit requests to eligible menu bar apps. The setting defaults to off and respects Keep Open.
+- **Also quit background apps** lets Control+Shift+Q send normal quit requests to eligible menu bar apps. The setting defaults to off and respects Keep Open. (#16)
 
 ### Changed
 
-- Simplified the messages shown when checking for or installing updates.
+- Simplified native update dialogs and removed user-facing Git commit and branch details. Update checks still compare commits internally. (#17)
 
 ## [1.3.0] - 2026-12-02
 
@@ -63,7 +65,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Build and test scripts support `QUICKQUIT_BUILD_DIR`.
 - Package version is managed through `package.json`.
 
-[Unreleased]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/choudharyjayesh668/QuickQuit/releases/tag/v1.1.0

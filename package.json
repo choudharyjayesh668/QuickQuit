@@ -1,6 +1,6 @@
 {
   "name": "quickquit",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "A tiny native macOS utility that asks your open Dock apps to quit with Control+Shift+Q. Never force-quits.",
   "keywords": [
     "macos",
