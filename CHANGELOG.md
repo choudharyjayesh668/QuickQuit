@@ -7,6 +7,10 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- **Also quit background apps** lets Control+Shift+Q send normal quit requests to eligible menu bar apps. The setting defaults to off and respects Keep Open.
+
 ## [1.3.0] - 2026-12-02
 
 ### Added

@@ -1,5 +1,5 @@
 // QuitPolicy — decides which running apps QuickQuit asks to quit.
-// Kept free of side effects so it can be unit-tested (see Tests/main.swift).
+// Tests supply fake request targets, so the rules and request loop run without quitting real apps.
 import AppKit
 
 /// Apps that are never asked to quit (besides QuickQuit itself).
@@ -18,12 +18,50 @@ func shouldAskToQuit(
     bundleIdentifier: String?,
     ownProcessIdentifier: pid_t,
     ownBundleIdentifier: String?,
-    keptOpenBundleIDs: Set<String>
+    keptOpenBundleIDs: Set<String>,
+    alsoQuitBackgroundApps: Bool = false,
+    isEligibleBackgroundApp: @autoclosure () -> Bool = false
 ) -> Bool {
-    // Only normal user-facing apps (those that appear in the Dock).
-    activationPolicy == .regular
-        && processIdentifier != ownProcessIdentifier
-        && bundleIdentifier != ownBundleIdentifier // any other QuickQuit copy
-        && !excludedBundleIDs.contains(bundleIdentifier ?? "")
-        && !(bundleIdentifier.map(keptOpenBundleIDs.contains) ?? false) // user's Keep Open list
+    guard processIdentifier != ownProcessIdentifier,
+          bundleIdentifier != ownBundleIdentifier, // any other QuickQuit copy
+          !excludedBundleIDs.contains(bundleIdentifier ?? ""),
+          !(bundleIdentifier.map(keptOpenBundleIDs.contains) ?? false)
+    else { return false }
+
+    if activationPolicy == .regular { return true }
+    guard alsoQuitBackgroundApps, activationPolicy == .accessory, processIdentifier > 0,
+          let id = bundleIdentifier?.lowercased(), !id.isEmpty,
+          id != ownBundleIdentifier?.lowercased(), !id.hasPrefix("com.apple."),
+          !keptOpenBundleIDs.contains(where: { $0.lowercased() == id })
+    else { return false }
+    return isEligibleBackgroundApp()
+}
+
+@MainActor
+protocol QuitRequestTarget: Hashable {
+    var activationPolicy: NSApplication.ActivationPolicy { get }
+    var processIdentifier: pid_t { get }
+    var bundleIdentifier: String? { get }
+    var isTerminated: Bool { get }
+    var isEligibleBackgroundApp: Bool { get }
+    func terminate() -> Bool
+}
+
+@MainActor
+func requestQuits<App: QuitRequestTarget>(_ apps: [App], ownProcessIdentifier: pid_t, ownBundleIdentifier: String?,
+                                         keptOpenBundleIDs: Set<String>, alsoQuitBackgroundApps: Bool) {
+    var requested: Set<App> = []
+    for app in apps {
+        let pid = app.processIdentifier
+        guard shouldAskToQuit(activationPolicy: app.activationPolicy, processIdentifier: pid,
+                              bundleIdentifier: app.bundleIdentifier, ownProcessIdentifier: ownProcessIdentifier,
+                              ownBundleIdentifier: ownBundleIdentifier, keptOpenBundleIDs: keptOpenBundleIDs,
+                              alsoQuitBackgroundApps: alsoQuitBackgroundApps,
+                              isEligibleBackgroundApp: app.isEligibleBackgroundApp),
+              !app.isTerminated, requested.insert(app).inserted
+        else { continue }
+
+        // Delivery is best-effort. The app handles the request on its own terms.
+        _ = app.terminate()
+    }
 }
