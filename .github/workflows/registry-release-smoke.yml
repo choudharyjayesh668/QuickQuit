@@ -1,0 +1,57 @@
+name: Public npm release smoke test
+on:
+  push:
+    branches: [verify/v1.4.0-npm]
+permissions:
+  contents: read
+jobs:
+  registry:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    env:
+      EXPECTED_VERSION: '1.3.0'
+    steps:
+      - name: Install the public npm latest version
+        run: |
+          set -euo pipefail
+          test ! -e /Applications/QuickQuit.app
+          test ! -e "$HOME/Applications/QuickQuit.app"
+          test ! -e "$HOME/Library/LaunchAgents/local.quickquit.QuickQuit.plist"
+          test "$(npm view quickquit dist-tags.latest)" = "$EXPECTED_VERSION"
+          npm install -g quickquit --foreground-scripts
+      - name: Verify CLI, signed app, process and LaunchAgent
+        run: |
+          set -euo pipefail
+          test "$(quickquit --version)" = "$EXPECTED_VERSION"
+          quickquit status
+          app=/Applications/QuickQuit.app
+          if [ ! -d "$app" ]; then app="$HOME/Applications/QuickQuit.app"; fi
+          plist="$app/Contents/Info.plist"
+          test -x "$app/Contents/MacOS/QuickQuit"
+          test -f "$app/Contents/Resources/QuickQuit.icns"
+          test "$(plutil -extract CFBundleShortVersionString raw -o - "$plist")" = "$EXPECTED_VERSION"
+          test "$(plutil -extract CFBundleVersion raw -o - "$plist")" = "$EXPECTED_VERSION"
+          test "$(lipo -archs "$app/Contents/MacOS/QuickQuit")" = "$(uname -m)"
+          codesign --verify --deep --strict "$app"
+          agent="$HOME/Library/LaunchAgents/local.quickquit.QuickQuit.plist"
+          test "$(plutil -extract RunAtLoad raw -o - "$agent")" = true
+          test "$(plutil -extract KeepAlive raw -o - "$agent")" = true
+          launchctl print "gui/$(id -u)/local.quickquit.QuickQuit" >/dev/null
+          test "$(pgrep -x QuickQuit | wc -l | tr -d ' ')" = 1
+      - name: Uninstall and confirm cleanup
+        if: always()
+        run: |
+          set -euo pipefail
+          if command -v quickquit >/dev/null; then
+            quickquit uninstall
+            if quickquit status; then exit 1; fi
+            npm uninstall -g quickquit
+          fi
+          test ! -e /Applications/QuickQuit.app
+          test ! -e "$HOME/Applications/QuickQuit.app"
+          test ! -e "$HOME/Library/LaunchAgents/local.quickquit.QuickQuit.plist"
+          if launchctl print "gui/$(id -u)/local.quickquit.QuickQuit" >/dev/null 2>&1; then exit 1; fi
+          if pgrep -x QuickQuit; then exit 1; fi
