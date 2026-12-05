@@ -1,4 +1,4 @@
-// QuickQuit — press Control+Shift+Q to ask all regular apps to quit.
+// QuickQuit — press Control+Shift+Q to ask eligible apps to quit.
 import AppKit
 import Carbon.HIToolbox
 
@@ -8,20 +8,10 @@ let launchedByAgent = CommandLine.arguments.contains("--launch-agent")
 @MainActor
 func quitOtherApps() {
     let me = NSRunningApplication.current
-    let kept = KeepOpen.load() // read on every press, so changes apply without a restart
-    for app in NSWorkspace.shared.runningApplications {
-        // Which apps qualify is decided in QuitPolicy.swift.
-        guard shouldAskToQuit(activationPolicy: app.activationPolicy,
-                              processIdentifier: app.processIdentifier,
-                              bundleIdentifier: app.bundleIdentifier,
-                              ownProcessIdentifier: me.processIdentifier,
-                              ownBundleIdentifier: me.bundleIdentifier,
-                              keptOpenBundleIDs: kept)
-        else { continue }
-        // Graceful quit: same as choosing "Quit" in the app. Apps with
-        // unsaved work show their usual save prompt. Never force-quit.
-        app.terminate()
-    }
+    // Read preferences on every press so settings apply without a restart.
+    requestQuits(NSWorkspace.shared.runningApplications, ownProcessIdentifier: me.processIdentifier,
+                 ownBundleIdentifier: me.bundleIdentifier, keptOpenBundleIDs: KeepOpen.load(),
+                 alsoQuitBackgroundApps: BackgroundApps.isEnabled())
     FinderWindows.closeIfEnabled() // last: it can wait on a permission prompt
 }
 

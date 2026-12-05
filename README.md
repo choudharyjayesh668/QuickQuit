@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/readme/hero.svg" width="100%" alt="QuickQuit: press Control+Shift+Q to ask every open Dock app to quit. Normal apps quit, apps with unsaved changes ask to save first, and Finder and menu bar apps are left alone.">
+  <img src="./assets/readme/hero.svg" width="100%" alt="QuickQuit: press Control+Shift+Q to ask open Dock apps to quit. Apps with unsaved changes ask to save first, and Finder and menu bar apps stay open by default.">
 </p>
 
 <p align="center">
@@ -43,7 +43,8 @@ At the end of a work session you may have a dozen apps open. macOS has no built-
 | Apps with unsaved changes | Show their usual save prompt. You can save, discard, or cancel |
 | Finder, the Dock, SystemUIServer, loginwindow, QuickQuit | Never asked to quit |
 | Finder windows | Left open, unless you turn on [Also close Finder windows](#close-finder-windows) |
-| Menu bar utilities and background helpers | Left alone |
+| Menu bar utilities | Left open by default. Eligible apps receive a normal quit request if you turn on [Also quit background apps](#quit-background-apps) |
+| Background-only services and embedded helpers | Excluded from the background option |
 | Apps on your [Keep Open list](#keep-apps-open) | Left alone |
 
 ### Features
@@ -53,6 +54,7 @@ At the end of a work session you may have a dozen apps open. macOS has no built-
 - If another app already uses the shortcut, shows one alert, keeps running, and retries every 30 seconds.
 - No analytics, and no network requests unless you click [Check for Updates…](#updating). Needs no Accessibility or Input Monitoring permission.
 - A Keep Open list of apps that the shortcut never quits, set from the Dock menu or the settings window.
+- Optionally [asks eligible menu bar apps to quit](#quit-background-apps).
 - Optionally [closes Finder's windows](#close-finder-windows) too. Finder itself keeps running.
 - Installs without `sudo`.
 
@@ -196,7 +198,7 @@ The uninstallers run [`scripts/uninstall.sh`](scripts/uninstall.sh), which:
 
 ## Setup
 
-QuickQuit needs no configuration and asks for no permissions. Optionally, choose apps it should [keep open](#keep-apps-open), or have it [close Finder's windows](#close-finder-windows), which is the one feature that needs a permission. After installation it is already running: look for its icon in the Dock.
+QuickQuit works without configuration or permissions. In Settings, you can [keep apps open](#keep-apps-open), [ask eligible background apps to quit](#quit-background-apps), or [close Finder's windows](#close-finder-windows). Closing Finder windows requires Automation permission. Look for QuickQuit's icon in the Dock after installation.
 
 If you added QuickQuit under **System Settings → General → Login Items** yourself, remove that entry. The LaunchAgent already handles startup.
 
@@ -216,14 +218,20 @@ Things to know:
 
 Apps on the Keep Open list are never asked to quit. Changes take effect on the next press; nothing needs restarting.
 
-- **Dock menu:** right-click QuickQuit in the Dock and click an open app to add or remove its checkmark.
-- **Settings window:** click QuickQuit's Dock icon, choose **Settings…** from its Dock menu, or press **Command+,** while QuickQuit is active. Search for any installed app and check it. The same window has [Check for Updates…](#updating).
+- **Dock menu** offers a checkmark for each eligible running Dock app. Right-click QuickQuit's Dock icon to open the menu.
+- **Settings window** lists installed Dock apps and eligible running apps, including menu bar apps. Open Settings from QuickQuit's Dock icon or press **Command+,** while QuickQuit is active. To add a menu bar app to Keep Open, launch it, reopen Settings to refresh the list, then search for it and check its box. The same window has [Check for Updates…](#updating).
 - **Terminal:** the list is stored as bundle identifiers, so it can be scripted:
 
   ```sh
   defaults write local.quickquit.QuickQuit KeepOpenBundleIDs -array com.spotify.client com.apple.Terminal
   defaults read local.quickquit.QuickQuit KeepOpenBundleIDs
   ```
+
+### Quit background apps
+
+Turn on **Also quit background apps** in Settings to include eligible menu bar apps when you press **Control+Shift+Q**. The setting is off by default. It takes effect on the next press and is saved across launches. Add apps you rely on to [Keep Open](#keep-apps-open) before enabling it. The shortcut may close important menu bar utilities, password managers, sync tools, and input-related apps.
+
+QuickQuit limits this option to running accessory apps with a verifiable main executable and a standalone app bundle directly in `/Applications` or `~/Applications`. It skips Apple background apps, embedded login items, helpers, and services identified by their paths or bundle metadata.
 
 ### Close Finder windows
 
@@ -241,7 +249,7 @@ QuickQuit never quits Finder, so by default Finder's windows stay open. To close
 
 | Shortcut | Where it works | What it does |
 | --- | --- | --- |
-| **Control+Shift+Q** | Everywhere | Asks every open Dock app to quit |
+| **Control+Shift+Q** | Everywhere | Asks eligible Dock apps to quit and includes eligible background apps when enabled |
 | **Command+,** | While QuickQuit is the active app | Opens the settings window to choose apps to keep open |
 | **Command+Q** | While QuickQuit is the active app | Quits QuickQuit. The LaunchAgent reopens it within about 10 seconds |
 
@@ -327,6 +335,7 @@ QuickQuit/
 ├── Sources/
 │   ├── main.swift               App: global shortcut, Dock menu, single-instance handling, alerts
 │   ├── QuitPolicy.swift         Rules for which apps are asked to quit
+│   ├── BackgroundApps.swift     Background app preference and bundle eligibility
 │   ├── KeepOpen.swift           The Keep Open list and the apps you can choose from
 │   ├── FinderWindows.swift      Optional closing of Finder's windows (off by default)
 │   ├── SettingsWindow.swift     Settings window for the Keep Open list and the two opt-in settings
@@ -407,7 +416,7 @@ That is intended: the LaunchAgent reopens it. To stop it for good, [uninstall it
 npm cannot remove the app. See [Uninstalling](#uninstalling).
 
 **An app did not quit.**
-It may be waiting for you to answer a save prompt, or it may be a menu bar or background app, which QuickQuit leaves alone on purpose.
+It may be waiting for you to answer a save prompt. Menu bar apps stay open by default and must meet the [background app eligibility rules](#quit-background-apps) to receive a quit request.
 
 Still stuck? See [SUPPORT.md](SUPPORT.md).
 

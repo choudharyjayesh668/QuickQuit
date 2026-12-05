@@ -90,18 +90,27 @@ final class SettingsWindowController: NSWindowController {
                               target: self, action: #selector(toggleFinder(_:)))
         finder.state = FinderWindows.isEnabled ? .on : .off
         finder.toolTip = "Finder keeps running; only its windows close. The first time, macOS asks you to let QuickQuit control Finder."
+        let background = NSButton(checkboxWithTitle: "Also quit background apps",
+                                  target: self, action: #selector(toggleBackgroundApps(_:)))
+        background.state = BackgroundApps.isEnabled() ? .on : .off
+        let backgroundWarning = NSTextField(wrappingLabelWithString:
+            "This may close important menu bar utilities, password managers, sync tools, and input-related apps.")
+        backgroundWarning.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        backgroundWarning.textColor = .secondaryLabelColor
         let updates = NSButton(title: "Check for Updates…", target: self, action: #selector(checkForUpdates))
         updates.toolTip = "Compares this copy with the newest version on GitHub, and offers to install it."
 
-        let root = NSStackView(views: [title, subtitle, search, panel, count, finder, updates])
+        let root = NSStackView(views: [title, subtitle, search, panel, count, finder,
+                                       background, backgroundWarning, updates])
         root.orientation = .vertical
         root.alignment = .leading
         root.spacing = 12
         root.setCustomSpacing(4, after: title)
         root.setCustomSpacing(16, after: subtitle)
         root.setCustomSpacing(20, after: count)
+        root.setCustomSpacing(4, after: background)
         root.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24)
-        for view in [search, panel] {
+        for view in [search, panel, backgroundWarning] {
             view.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -48).isActive = true
         }
         panel.setContentHuggingPriority(.defaultLow, for: .vertical) // the list takes the spare height
@@ -119,6 +128,10 @@ final class SettingsWindowController: NSWindowController {
 
     @objc private func toggleFinder(_ box: NSButton) {
         FinderWindows.isEnabled = box.state == .on
+    }
+
+    @objc private func toggleBackgroundApps(_ box: NSButton) {
+        BackgroundApps.setEnabled(box.state == .on)
     }
 
     @objc private func checkForUpdates() {

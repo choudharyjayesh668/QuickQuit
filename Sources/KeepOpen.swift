@@ -17,9 +17,11 @@ enum KeepOpen {
         UserDefaults.standard.set(ids.sorted(), forKey: key)
     }
 
-    /// Apps the user can choose from: installed apps, running Dock apps, and anything already kept.
+    /// Lists installed Dock apps, eligible running apps, and anything already kept.
+    @MainActor
     static func catalog() -> [AppEntry] {
         let fm = FileManager.default
+        let kept = load()
         let dirs = ["/Applications", "/Applications/Utilities", "/System/Applications",
                     "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"]
         var urls = dirs.flatMap { dir in
@@ -28,17 +30,19 @@ enum KeepOpen {
                 .map { URL(fileURLWithPath: dir).appendingPathComponent($0) }
         }
         let running = NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular }
-            .compactMap(\.bundleURL)
-        urls += running
-        let runningPaths = Set(running.map(\.path))
+        let dockURLs = running.filter { $0.activationPolicy == .regular }.compactMap(\.bundleURL)
+        let backgroundURLs = running.filter {
+            $0.activationPolicy == .accessory && !$0.isTerminated && $0.processIdentifier > 0 && $0.isEligibleBackgroundApp
+        }.compactMap(\.bundleURL)
+        let runningURLs = dockURLs + backgroundURLs
+        urls += runningURLs
+        let runningPaths = Set(runningURLs.map(\.path))
 
         var byID: [String: AppEntry] = [:]
         for url in urls {
             guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier, byID[id] == nil,
                   id != Bundle.main.bundleIdentifier, !excludedBundleIDs.contains(id),
-                  // Menu bar and background-only apps are never asked to quit anyway, unless they
-                  // are running as Dock apps (Electron apps like Wispr Flow set LSUIElement, then show a Dock icon).
+                  // Show eligible running menu bar apps even before the background setting is enabled.
                   runningPaths.contains(url.path)
                     || (!flag(bundle, "LSUIElement") && !flag(bundle, "LSBackgroundOnly"))
             else { continue }
@@ -47,7 +51,7 @@ enum KeepOpen {
                                 name: name.hasSuffix(".app") ? String(name.dropLast(4)) : name,
                                 icon: NSWorkspace.shared.icon(forFile: url.path))
         }
-        for id in load() where byID[id] == nil { // kept, but no longer installed: still uncheckable
+        for id in kept where byID[id] == nil { // kept, but no longer installed: still uncheckable
             byID[id] = AppEntry(id: id, name: id, icon: NSWorkspace.shared.icon(for: .applicationBundle))
         }
         return byID.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
