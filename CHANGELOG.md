@@ -7,6 +7,10 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- Point the npm package homepage to the official QuickQuit website.
+
 ## [1.4.0] - 2026-12-05
 
 ### Added
