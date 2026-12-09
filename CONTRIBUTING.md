@@ -190,7 +190,7 @@ Shell scripts:
 - Scripts must pass [ShellCheck](https://www.shellcheck.net/). CI runs it; to run it locally, install it (for example with `brew install shellcheck`) and run:
 
   ```sh
-  shellcheck build.sh test.sh Tests/finder-windows.e2e.sh Tests/package-cache.test.sh \
+  shellcheck build.sh test.sh Tests/finder-windows.e2e.sh Tests/keep-open-list.e2e.sh Tests/package-cache.test.sh \
     scripts/install.sh scripts/uninstall.sh bin/quickquit "Install QuickQuit.command" "Uninstall QuickQuit.command"
   ```
 
@@ -212,6 +212,7 @@ The [.editorconfig](.editorconfig) file sets indentation and line endings for ed
 - Add or update unit tests in `Tests/main.swift` when you change which apps are asked to quit.
 - Add or update unit tests in `Tests/cli.test.js` when you change the `quickquit` command or the `postinstall` step.
 - Run `bun run test:package` and `bun run test:package npm` for build or packaging changes. These check signed builds and tarball contents from clean and previously built checkouts in temporary directories.
+- Run `bun run test:keep-open` when you change how the Keep apps open list finds apps. It builds QuickQuit, runs a copy under a test bundle ID next to an installed one, and reads its Settings window. It adds fake apps to `~/Applications`, removes them afterwards, and never presses the shortcut. Your terminal needs Accessibility permission (**System Settings → Privacy & Security → Accessibility**).
 - Use the [macOS desktop checks](#macos-desktop-checks) for changes to the installers, LaunchAgent, Finder integration, or keyboard shortcut. Describe the checks you ran in the pull request.
 
 CI runs on every pull request, on macOS 15 (Apple silicon and Intel) and macOS 26. It:

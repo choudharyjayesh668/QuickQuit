@@ -354,7 +354,8 @@ QuickQuit/
 ├── Tests/
 │   ├── main.swift               Unit tests for the quit policy
 │   ├── cli.test.js              Unit tests for the command and the postinstall step
-│   └── finder-windows.e2e.sh    End-to-end test for closing Finder's windows
+│   ├── finder-windows.e2e.sh    End-to-end test for closing Finder's windows
+│   └── keep-open-list.e2e.sh    End-to-end test for the Keep apps open list
 ├── assets/readme/               Images used in this README
 ├── QuickQuit.png                App icon source
 ├── build.sh                     Builds QuickQuit.app

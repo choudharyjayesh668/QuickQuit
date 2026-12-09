@@ -36,17 +36,17 @@ jobs:
         uses: oven-sh/setup-bun@v2
       - name: Check shell syntax
         run: |
-          for script in build.sh test.sh Tests/finder-windows.e2e.sh Tests/package-cache.test.sh \
+          for script in build.sh test.sh Tests/finder-windows.e2e.sh Tests/keep-open-list.e2e.sh Tests/package-cache.test.sh \
             scripts/install.sh scripts/uninstall.sh bin/quickquit "Install QuickQuit.command" "Uninstall QuickQuit.command"; do
             bash -n "$script"
           done
       - name: Run ShellCheck
         run: |
-          shellcheck build.sh test.sh Tests/finder-windows.e2e.sh Tests/package-cache.test.sh \
+          shellcheck build.sh test.sh Tests/finder-windows.e2e.sh Tests/keep-open-list.e2e.sh Tests/package-cache.test.sh \
             scripts/install.sh scripts/uninstall.sh bin/quickquit "Install QuickQuit.command" "Uninstall QuickQuit.command"
       - name: Check scripts are executable
         run: |
-          for script in build.sh test.sh Tests/finder-windows.e2e.sh Tests/package-cache.test.sh \
+          for script in build.sh test.sh Tests/finder-windows.e2e.sh Tests/keep-open-list.e2e.sh Tests/package-cache.test.sh \
             scripts/install.sh scripts/uninstall.sh bin/quickquit "Install QuickQuit.command" "Uninstall QuickQuit.command"; do
             test -x "$script" || { echo "::error file=$script::$script is not executable"; exit 1; }
           done
