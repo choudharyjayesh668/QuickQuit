@@ -22,12 +22,13 @@ enum KeepOpen {
     static func catalog() -> [AppEntry] {
         let fm = FileManager.default
         let kept = load()
-        let dirs = ["/Applications", "/Applications/Utilities", "/System/Applications",
-                    "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"]
-        var urls = dirs.flatMap { dir in
-            ((try? fm.contentsOfDirectory(atPath: dir)) ?? [])
-                .filter { $0.hasSuffix(".app") }
-                .map { URL(fileURLWithPath: dir).appendingPathComponent($0) }
+        let dirs = ["/Applications", "/System/Applications", NSHomeDirectory() + "/Applications"]
+        // Subfolders too: Adobe, Cisco and others install into /Applications/<Vendor>/….app.
+        var urls = dirs.flatMap { dir -> [URL] in
+            guard let items = fm.enumerator(at: URL(fileURLWithPath: dir), includingPropertiesForKeys: nil,
+                                            options: [.skipsPackageDescendants, .skipsHiddenFiles])
+            else { return [] }
+            return items.compactMap { $0 as? URL }.filter { $0.pathExtension == "app" }
         }
         let running = NSWorkspace.shared.runningApplications
         let dockURLs = running.filter { $0.activationPolicy == .regular }.compactMap(\.bundleURL)
@@ -42,9 +43,9 @@ enum KeepOpen {
         for url in urls {
             guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier, byID[id] == nil,
                   id != Bundle.main.bundleIdentifier, !excludedBundleIDs.contains(id),
-                  // Show eligible running menu bar apps even before the background setting is enabled.
-                  runningPaths.contains(url.path)
-                    || (!flag(bundle, "LSUIElement") && !flag(bundle, "LSBackgroundOnly"))
+                  // Menu bar (LSUIElement) apps stay listed even when not running: Electron apps like
+                  // Wispr Flow set it, then show a Dock icon, and "Also quit background apps" quits the rest.
+                  runningPaths.contains(url.path) || !flag(bundle, "LSBackgroundOnly")
             else { continue }
             let name = fm.displayName(atPath: url.path)
             byID[id] = AppEntry(id: id,

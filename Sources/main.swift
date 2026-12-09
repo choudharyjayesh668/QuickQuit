@@ -148,8 +148,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func showSettings() {
-        if settings?.window?.isVisible != true { // rebuilt on each open so the app list is fresh
-            settings = SettingsWindowController(apps: KeepOpen.catalog())
+        if settings?.window?.isVisible != true { // rebuilt on each open; the list loads when it becomes key
+            settings = SettingsWindowController()
             settings?.window?.center()
         }
         NSApp.activate(ignoringOtherApps: true)

@@ -4,13 +4,13 @@
 import AppKit
 
 @MainActor
-final class SettingsWindowController: NSWindowController {
+final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let search = NSSearchField()
     private let rows = FlippedStackView()
     private let empty = NSTextField(labelWithString: "")
     private let count = NSTextField(labelWithString: "")
 
-    init(apps: [AppEntry]) {
+    init() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 560),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
@@ -18,28 +18,12 @@ final class SettingsWindowController: NSWindowController {
         window.contentMinSize = NSSize(width: 360, height: 400)
         window.isReleasedWhenClosed = false
         super.init(window: window)
+        window.delegate = self
 
-        let kept = KeepOpen.load()
         rows.orientation = .vertical
         rows.alignment = .leading
         rows.spacing = 6
         rows.edgeInsets = NSEdgeInsets(top: 10, left: 12, bottom: 10, right: 12)
-        for app in apps {
-            let box = NSButton(checkboxWithTitle: app.name, target: self, action: #selector(toggle(_:)))
-            box.identifier = NSUserInterfaceItemIdentifier(app.id)
-            box.state = kept.contains(app.id) ? .on : .off
-            // The icon goes in the title: a checkbox's own image *is* the checkmark box.
-            let icon = NSTextAttachment()
-            icon.image = app.icon
-            icon.bounds = NSRect(x: 0, y: -5, width: 20, height: 20)
-            let title = NSMutableAttributedString(attachment: icon)
-            title.append(NSAttributedString(string: "  " + app.name))
-            title.addAttribute(.font, value: NSFont.systemFont(ofSize: NSFont.systemFontSize),
-                               range: NSRange(location: 0, length: title.length))
-            box.attributedTitle = title
-            box.toolTip = app.id
-            rows.addArrangedSubview(box)
-        }
 
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
@@ -120,6 +104,33 @@ final class SettingsWindowController: NSWindowController {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Reloads the list each time the window comes to the front, so an app installed or
+    /// launched while it was open shows up without closing the window.
+    func windowDidBecomeKey(_ notification: Notification) {
+        let apps = KeepOpen.catalog()
+        let shown = rows.arrangedSubviews.compactMap { $0.identifier?.rawValue }
+        guard apps.map(\.id) != shown else { return } // unchanged: keep rows and scroll position
+        rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let kept = KeepOpen.load()
+        for app in apps {
+            let box = NSButton(checkboxWithTitle: app.name, target: self, action: #selector(toggle(_:)))
+            box.identifier = NSUserInterfaceItemIdentifier(app.id)
+            box.state = kept.contains(app.id) ? .on : .off
+            // The icon goes in the title: a checkbox's own image *is* the checkmark box.
+            let icon = NSTextAttachment()
+            icon.image = app.icon
+            icon.bounds = NSRect(x: 0, y: -5, width: 20, height: 20)
+            let title = NSMutableAttributedString(attachment: icon)
+            title.append(NSAttributedString(string: "  " + app.name))
+            title.addAttribute(.font, value: NSFont.systemFont(ofSize: NSFont.systemFontSize),
+                               range: NSRange(location: 0, length: title.length))
+            box.attributedTitle = title
+            box.toolTip = app.id
+            rows.addArrangedSubview(box)
+        }
+        filter() // keep the current search applied to the new rows
+    }
 
     @objc private func toggle(_ box: NSButton) {
         KeepOpen.set(box.identifier!.rawValue, kept: box.state == .on)
