@@ -85,8 +85,10 @@ jobs:
       matrix:
         include:
           - arch: arm64
+            lipo_arch: arm64
             os: macos-15
           - arch: x64
+            lipo_arch: x86_64
             os: macos-15-intel
     runs-on: ${{ matrix.os }}
     env:
@@ -123,9 +125,11 @@ jobs:
           codesign --verify --deep --strict "$app"
           archs="$(lipo -archs "$app/Contents/MacOS/QuickQuit")"
           echo "Built for: $archs"
+          # lipo names the Intel architecture x86_64, so the matrix carries the
+          # architecture it expects separately from the label used for job names.
           case "$archs" in
-            *"${{ matrix.arch }}"*) ;;
-            *) echo "::error::expected ${{ matrix.arch }}, got $archs"; exit 1 ;;
+            *"${{ matrix.lipo_arch }}"*) ;;
+            *) echo "::error::expected ${{ matrix.lipo_arch }}, got $archs"; exit 1 ;;
           esac
       # A tarball keeps the bundle's layout, symlinks and signature exactly as
       # build.sh left them while it travels through the artifact store.
