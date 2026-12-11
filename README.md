@@ -19,7 +19,7 @@
 QuickQuit is a tiny native macOS utility. Press **Control+Shift+Q** and it asks every open app in your Dock to quit, the same way choosing **Quit** in each app would. Apps with unsaved work still show their usual save prompts. QuickQuit never force-quits anything.
 
 > [!NOTE]
-> **Early release:** QuickQuit installs from a prebuilt disk image or builds from source on your Mac. The app is ad-hoc signed, not Developer ID signed or notarized. Read [Installation](#installation) and [Security and privacy](#security-and-privacy) before installing.
+> **Early release:** QuickQuit is distributed as source code that is built on your own Mac, whichever way you install it. The app is ad-hoc signed, not Developer ID signed or notarized. Read [Installation](#installation) and [Security and privacy](#security-and-privacy) before installing.
 
 ## Quick start
 
@@ -92,18 +92,7 @@ If `swift --version` shows a version older than 6, update the Command Line Tools
 
 ## Installation
 
-The disk image installs a prebuilt app. The other methods build the app on your Mac and set it up the same way.
-
-### Download the app
-
-1. Download **[QuickQuit.dmg](https://github.com/choudharyjayesh668/QuickQuit/releases/latest/download/QuickQuit.dmg)**. It runs on macOS 13 or newer, on Apple silicon and Intel Macs, and needs no other tools.
-2. Open the disk image and move **QuickQuit** to your Applications folder.
-3. Open QuickQuit. It is ad-hoc signed, not Developer ID signed or notarized, so macOS blocks the first launch and says it cannot check QuickQuit for malicious software. That is not a damaged download: the app is signed, just not by Apple.
-   - **macOS 15 or newer:** click **Done** on that alert (not **Move to Bin**), then open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to "'QuickQuit' was blocked to protect your Mac". Authenticate, then click **Open** on the alert that reappears. macOS remembers the exception, so later launches are a normal double-click.
-   - **macOS 13 or 14:** Control-click QuickQuit, choose **Open**, then click **Open** again.
-4. Save your work, then press **Control+Shift+Q**.
-
-To remove it, quit QuickQuit and drag it from your Applications folder to the Trash.
+Each installation method builds the app on your Mac and sets it up the same way.
 
 ### Option 1: Terminal
 
@@ -158,7 +147,7 @@ Bun installs the command from the npm registry. The separate `quickquit install`
 
 ### What installation does
 
-The Terminal, ZIP, npm and Bun options all run the same script, [`scripts/install.sh`](scripts/install.sh). In order, it:
+Every option runs the same script, [`scripts/install.sh`](scripts/install.sh). In order, it:
 
 1. Stops if the system is not macOS, if it is run as root, or if the Command Line Tools are missing. Nothing is changed in those cases.
 2. Builds `QuickQuit.app` from the Swift source. The `quickquit` command puts the app bundle in a temporary folder that is deleted afterwards.
@@ -182,7 +171,6 @@ For a global package install, `bun pm bin -g` prints Bun's command directory and
 | npm | `npm install -g quickquit@latest` |
 | Terminal | `git pull`, then `./Install\ QuickQuit.command` |
 | ZIP download | Download the ZIP again and double-click **Install QuickQuit.command** |
-| DMG | Download the newer disk image and replace the app in your Applications folder |
 
 **From QuickQuit itself:** open its settings (click its Dock icon) and click **Check for Updates…**. QuickQuit compares the commit it was built from with the newest commit on this repository's `main` branch. If `main` has changed, **Install** downloads that commit, builds it on your Mac with the same installer, and restarts QuickQuit, in about a minute. Your Keep Open list and settings stay. If the build fails, QuickQuit keeps running the version you had and offers to show the log. QuickQuit never checks by itself.
 
