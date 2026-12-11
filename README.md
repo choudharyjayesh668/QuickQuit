@@ -98,8 +98,8 @@ The disk image installs a prebuilt app. The other methods build the app on your 
 
 1. Download **[QuickQuit.dmg](https://github.com/choudharyjayesh668/QuickQuit/releases/latest/download/QuickQuit.dmg)**. It runs on macOS 13 or newer, on Apple silicon and Intel Macs, and needs no other tools.
 2. Open the disk image and move **QuickQuit** to your Applications folder.
-3. Open QuickQuit. It is ad-hoc signed, not Developer ID signed or notarized, so macOS warns the first time:
-   - **macOS 15 or newer:** open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway**.
+3. Open QuickQuit. It is ad-hoc signed, not Developer ID signed or notarized, so macOS blocks the first launch and says it cannot check QuickQuit for malicious software. That is not a damaged download: the app is signed, just not by Apple.
+   - **macOS 15 or newer:** click **Done** on that alert (not **Move to Bin**), then open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to "'QuickQuit' was blocked to protect your Mac". Authenticate, then click **Open** on the alert that reappears. macOS remembers the exception, so later launches are a normal double-click.
    - **macOS 13 or 14:** Control-click QuickQuit, choose **Open**, then click **Open** again.
 4. Save your work, then press **Control+Shift+Q**.
 
