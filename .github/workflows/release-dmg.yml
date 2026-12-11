@@ -1,0 +1,231 @@
+# Builds a QuickQuit.dmg and attaches it to the GitHub release, so there is a
+# direct download that does not need the Command Line Tools first.
+#
+# The app inside is ad-hoc signed, exactly like build.sh makes it. There is no
+# Developer ID certificate and no notarization, so macOS shows a Gatekeeper
+# warning the first time someone opens the downloaded copy. Do not describe
+# these builds as notarized or Apple-approved.
+#
+# The source is the published npm package for the release version, not the tag's
+# checkout, so the .dmg and `npm install -g quickquit` are the same code. The
+# maintainer publishes the release before running `bun publish`, so the first
+# step waits for that version to appear on npm.
+name: Release DMG
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: npm version to package. Defaults to the release tag, or npm's latest.
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-dmg-${{ github.event.release.tag_name || inputs.version || 'latest' }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Find the npm version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Work out which version to package
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          version="$INPUT_VERSION"
+          if [ -z "$version" ] && [ -n "$RELEASE_TAG" ]; then
+            version="${RELEASE_TAG#v}"
+          fi
+          if [ -z "$version" ]; then
+            version="$(npm view quickquit version)"
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::'$version' is not a plain MAJOR.MINOR.PATCH version"
+            exit 1
+          fi
+          echo "Packaging quickquit@$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+      # The release is published before `bun publish`, so npm can trail the tag
+      # by a few minutes. Wait up to 30 minutes rather than build the wrong code.
+      - name: Wait for that version to reach npm
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            published="$(npm view "quickquit@$VERSION" version 2>/dev/null || true)"
+            if [ "$published" = "$VERSION" ]; then
+              echo "quickquit@$VERSION is on npm"
+              exit 0
+            fi
+            echo "Attempt $attempt/60: quickquit@$VERSION is not on npm yet"
+            sleep 30
+          done
+          echo "::error::quickquit@$VERSION never reached npm, so nothing was built. Publish it, then re-run this workflow."
+          exit 1
+
+  build:
+    name: Build the app (${{ matrix.arch }})
+    needs: resolve
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            os: macos-15
+          - arch: x64
+            os: macos-15-intel
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Download the published npm package
+        run: |
+          set -euo pipefail
+          npm pack "quickquit@$VERSION" --pack-destination "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/src"
+          tar -xzf "$RUNNER_TEMP/quickquit-$VERSION.tgz" -C "$RUNNER_TEMP/src" --strip-components 1
+          packaged="$(plutil -extract version raw -o - "$RUNNER_TEMP/src/package.json")"
+          test "$packaged" = "$VERSION" || { echo "::error::the npm package says $packaged, expected $VERSION"; exit 1; }
+      # build.sh compiles for the runner's own architecture, so each runner makes
+      # one half of the universal app the packaging job merges.
+      - name: Build QuickQuit.app
+        env:
+          QUICKQUIT_COMMIT: ${{ github.sha }}
+          QUICKQUIT_BUILD_DIR: ${{ runner.temp }}/build
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/src"
+          ./build.sh
+      - name: Check the app before handing it on
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/build/QuickQuit.app"
+          plutil -lint "$app/Contents/Info.plist"
+          test "$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "$VERSION"
+          codesign --verify --deep --strict "$app"
+          archs="$(lipo -archs "$app/Contents/MacOS/QuickQuit")"
+          echo "Built for: $archs"
+          case "$archs" in
+            *"${{ matrix.arch }}"*) ;;
+            *) echo "::error::expected ${{ matrix.arch }}, got $archs"; exit 1 ;;
+          esac
+      # A tarball keeps the bundle's layout, symlinks and signature exactly as
+      # build.sh left them while it travels through the artifact store.
+      - name: Pack the app for the next job
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/build"
+          tar -czf "$RUNNER_TEMP/QuickQuit-${{ matrix.arch }}.tar.gz" QuickQuit.app
+      - name: Upload the app
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ matrix.arch }}
+          path: ${{ runner.temp }}/QuickQuit-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
+  dmg:
+    name: Package and attach the .dmg
+    needs: [resolve, build]
+    runs-on: macos-15
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+      TAG: ${{ needs.resolve.outputs.tag }}
+    steps:
+      - name: Collect both builds
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/apps
+      # One universal app, so the release has a single download that runs on both
+      # Apple silicon and Intel Macs.
+      - name: Unpack both builds
+        run: |
+          set -euo pipefail
+          for arch in arm64 x64; do
+            mkdir -p "$RUNNER_TEMP/unpacked/$arch"
+            tar -xzf "$RUNNER_TEMP/apps/app-$arch/QuickQuit-$arch.tar.gz" -C "$RUNNER_TEMP/unpacked/$arch"
+            test -d "$RUNNER_TEMP/unpacked/$arch/QuickQuit.app" || { echo "::error::app-$arch has no QuickQuit.app"; exit 1; }
+          done
+      - name: Merge into one universal app
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/unpacked/arm64/QuickQuit.app"
+          lipo -create \
+            "$RUNNER_TEMP/unpacked/arm64/QuickQuit.app/Contents/MacOS/QuickQuit" \
+            "$RUNNER_TEMP/unpacked/x64/QuickQuit.app/Contents/MacOS/QuickQuit" \
+            -output "$app/Contents/MacOS/QuickQuit"
+          archs="$(lipo -archs "$app/Contents/MacOS/QuickQuit")"
+          echo "Universal build: $archs"
+          case "$archs" in *arm64*) ;; *) echo "::error::arm64 missing from $archs"; exit 1 ;; esac
+          case "$archs" in *x86_64*) ;; *) echo "::error::x86_64 missing from $archs"; exit 1 ;; esac
+          # lipo replaced the executable, so the ad-hoc signature has to be redone.
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict "$app"
+      - name: Build the disk image
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/stage"
+          rm -rf "$stage"
+          mkdir -p "$stage"
+          cp -R "$RUNNER_TEMP/unpacked/arm64/QuickQuit.app" "$stage/QuickQuit.app"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname "QuickQuit $VERSION" -srcfolder "$stage" -ov -format UDZO \
+            "$RUNNER_TEMP/QuickQuit-$VERSION.dmg"
+          cd "$RUNNER_TEMP"
+          shasum -a 256 "QuickQuit-$VERSION.dmg" > "QuickQuit-$VERSION.dmg.sha256"
+          ls -lh "QuickQuit-$VERSION.dmg"
+      # Open the finished image the way a user would, so a broken or unsigned
+      # download fails here instead of on someone's Mac.
+      - name: Open the disk image and check what is inside
+        run: |
+          set -euo pipefail
+          mount="$(mktemp -d)"
+          hdiutil attach "$RUNNER_TEMP/QuickQuit-$VERSION.dmg" -mountpoint "$mount" -nobrowse -readonly
+          test -d "$mount/QuickQuit.app" || { echo "::error::the image has no QuickQuit.app"; exit 1; }
+          test -L "$mount/Applications" || { echo "::error::the image has no Applications shortcut"; exit 1; }
+          test "$(plutil -extract CFBundleShortVersionString raw -o - "$mount/QuickQuit.app/Contents/Info.plist")" = "$VERSION"
+          codesign --verify --deep --strict "$mount/QuickQuit.app"
+          vtool -show-build "$mount/QuickQuit.app/Contents/MacOS/QuickQuit" | grep -Eq 'minos 13\.0$'
+          hdiutil detach "$mount"
+          echo "The image opens and holds a signed QuickQuit $VERSION"
+      # QuickQuit.dmg keeps a stable download URL at
+      # /releases/latest/download/QuickQuit.dmg for listing sites.
+      - name: Attach the .dmg to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            cp "QuickQuit-$VERSION.dmg" QuickQuit.dmg
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+              "QuickQuit-$VERSION.dmg" "QuickQuit-$VERSION.dmg.sha256" QuickQuit.dmg
+            echo "Attached QuickQuit-$VERSION.dmg to $TAG"
+          else
+            echo "No release for $TAG yet, so the .dmg stays on this run's artifacts."
+          fi
+      - name: Keep the .dmg on the run
+        uses: actions/upload-artifact@v7
+        with:
+          name: QuickQuit-${{ needs.resolve.outputs.version }}-dmg
+          path: |
+            ${{ runner.temp }}/QuickQuit-${{ needs.resolve.outputs.version }}.dmg
+            ${{ runner.temp }}/QuickQuit-${{ needs.resolve.outputs.version }}.dmg.sha256
+          if-no-files-found: error
