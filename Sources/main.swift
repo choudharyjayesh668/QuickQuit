@@ -148,11 +148,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func showSettings() {
-        if settings?.window?.isVisible != true { // rebuilt on each open; the list loads when it becomes key
+        // Reuse the one window (its list reloads in windowDidBecomeKey): a minimized or
+        // closed window is not visible, so recreating it would orphan the old one.
+        if settings == nil {
             settings = SettingsWindowController()
             settings?.window?.center()
         }
         NSApp.activate(ignoringOtherApps: true)
+        if let window = settings?.window, window.isMiniaturized {
+            window.deminiaturize(nil)
+        }
         settings?.showWindow(nil)
     }
 
