@@ -110,9 +110,17 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     func windowDidBecomeKey(_ notification: Notification) {
         let apps = KeepOpen.catalog()
         let shown = rows.arrangedSubviews.compactMap { $0.identifier?.rawValue }
-        guard apps.map(\.id) != shown else { return } // unchanged: keep rows and scroll position
-        rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let kept = KeepOpen.load()
+        if apps.map(\.id) == shown {
+            // Unchanged list: keep rows and scroll position, but re-read preferences changed
+            // through the Dock menu while the window was closed.
+            for case let box as NSButton in rows.arrangedSubviews {
+                box.state = kept.contains(box.identifier?.rawValue ?? "") ? .on : .off
+            }
+            updateCount()
+            return
+        }
+        rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for app in apps {
             let box = NSButton(checkboxWithTitle: app.name, target: self, action: #selector(toggle(_:)))
             box.identifier = NSUserInterfaceItemIdentifier(app.id)
@@ -130,6 +138,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             rows.addArrangedSubview(box)
         }
         filter() // keep the current search applied to the new rows
+        updateCount()
     }
 
     @objc private func toggle(_ box: NSButton) {
