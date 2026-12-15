@@ -36,13 +36,13 @@ jobs:
         uses: oven-sh/setup-bun@v2
       - name: Check shell syntax
         run: |
-          for script in build.sh test.sh Tests/finder-windows.e2e.sh Tests/keep-open-list.e2e.sh Tests/package-cache.test.sh \
+          for script in build.sh test.sh Tests/finder-windows.e2e.sh Tests/keep-open-list.e2e.sh Tests/package-cache.test.sh .github/scripts/validate-npm-release.sh \
             scripts/install.sh scripts/uninstall.sh bin/quickquit "Install QuickQuit.command" "Uninstall QuickQuit.command"; do
             bash -n "$script"
           done
       - name: Run ShellCheck
         run: |
-          shellcheck build.sh test.sh Tests/finder-windows.e2e.sh Tests/keep-open-list.e2e.sh Tests/package-cache.test.sh \
+          shellcheck build.sh test.sh Tests/finder-windows.e2e.sh Tests/keep-open-list.e2e.sh Tests/package-cache.test.sh .github/scripts/validate-npm-release.sh \
             scripts/install.sh scripts/uninstall.sh bin/quickquit "Install QuickQuit.command" "Uninstall QuickQuit.command"
       - name: Check scripts are executable
         run: |
@@ -52,6 +52,8 @@ jobs:
           done
       - name: Run command-line unit tests on Bun
         run: bun run test:cli
+      - name: Test release automation with temporary Git repositories
+        run: node --test Tests/npm-release.test.js
       - name: Validate the package file list
         run: bun pm pack --dry-run
       # Node.js 18 is the oldest runtime supported for npm installs.

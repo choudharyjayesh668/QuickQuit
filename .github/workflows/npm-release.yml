@@ -1,0 +1,185 @@
+name: npm release
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quickquit-npm-release
+  cancel-in-progress: false
+
+# This Node release bundles npm 11.21.3. Keep packing and publishing on the same CLI.
+env:
+  RELEASE_NODE_VERSION: '24.24.0'
+
+jobs:
+  plan:
+    if: >-
+      github.repository == 'choudharyjayesh668/QuickQuit' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      vars.NPM_RELEASES_PAUSED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      plan: ${{ steps.plan.outputs.plan }}
+      dmg-version: ${{ steps.plan.outputs.version }}
+      dmg-commit: ${{ steps.plan.outputs.commit }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
+          package-manager-cache: false
+      - name: Calculate the release or detect an interrupted one
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/npm-release.js plan
+
+  validate:
+    needs: plan
+    if: needs.plan.outputs.mode == 'new' || needs.plan.outputs.mode == 'resume'
+    runs-on: macos-15
+    timeout-minutes: 35
+    outputs:
+      tree: ${{ steps.validate.outputs.tree }}
+      integrity: ${{ steps.validate.outputs.integrity }}
+      artifact-id: ${{ steps.archive.outputs.artifact-id }}
+    env:
+      RELEASE_PLAN: ${{ needs.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@ecf28ddc73e819eb6fa29df6b34ef8921c743461 # v2.1.3
+        with:
+          bun-version: '1.4.5'
+      - name: Prepare and validate the exact package
+        id: validate
+        run: |
+          node .github/scripts/npm-release.js candidate
+          bash .github/scripts/validate-npm-release.sh "$RUNNER_TEMP/quickquit.tgz"
+          node .github/scripts/npm-release.js record-validation "$RUNNER_TEMP/quickquit.tgz"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        id: archive
+        with:
+          name: npm-candidate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quickquit.tgz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  commit:
+    needs: [plan, validate]
+    if: vars.NPM_RELEASES_PAUSED != 'true' && needs.plan.outputs.mode == 'new'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    env:
+      RELEASE_PLAN: ${{ needs.plan.outputs.plan }}
+      VALIDATED_TREE: ${{ needs.validate.outputs.tree }}
+      VALIDATED_INTEGRITY: ${{ needs.validate.outputs.integrity }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
+          package-manager-cache: false
+      - name: Recheck main and push the validated version commit
+        id: commit
+        run: node .github/scripts/npm-release.js commit
+
+  publish:
+    needs: [plan, validate, commit]
+    if: >-
+      !cancelled() && vars.NPM_RELEASES_PAUSED != 'true' && needs.validate.result == 'success' &&
+      (needs.commit.result == 'success' || needs.plan.outputs.mode == 'resume')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RELEASE_PLAN: ${{ needs.plan.outputs.plan }}
+      RELEASE_COMMIT: ${{ needs.commit.outputs.commit }}
+      VALIDATED_INTEGRITY: ${{ needs.validate.outputs.integrity }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
+          package-manager-cache: false
+      - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          artifact-ids: ${{ needs.validate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/npm-release
+      - name: Publish the validated tarball using npm Trusted Publishing
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/npm-release-user.npmrc
+          NPM_CONFIG_GLOBALCONFIG: ${{ runner.temp }}/npm-release-global.npmrc
+        run: node .github/scripts/npm-release.js publish "$RUNNER_TEMP/npm-release/quickquit.tgz"
+
+  finalize:
+    needs: [plan, validate, commit, publish]
+    if: >-
+      !cancelled() && vars.NPM_RELEASES_PAUSED != 'true' && needs.plan.result == 'success' &&
+      (needs.publish.result == 'success' || needs.plan.outputs.mode == 'finalize')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      commit: ${{ steps.release.outputs.commit }}
+    env:
+      RELEASE_PLAN: ${{ needs.plan.outputs.plan }}
+      RELEASE_COMMIT: ${{ needs.commit.outputs.commit }}
+      VALIDATED_INTEGRITY: ${{ needs.validate.outputs.integrity }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
+          package-manager-cache: false
+      - name: Verify npm, push the tag, and create the GitHub release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/npm-release.js finalize
+
+  dmg:
+    # A release created with GITHUB_TOKEN doesn't emit another Actions run.
+    needs: [plan, finalize]
+    if: >-
+      !cancelled() && vars.NPM_RELEASES_PAUSED != 'true' &&
+      (needs.finalize.result == 'success' || needs.plan.outputs.mode == 'dmg')
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-dmg.yml
+    with:
+      version: ${{ needs.finalize.outputs.version || needs.plan.outputs.dmg-version }}
+      commit: ${{ needs.finalize.outputs.commit || needs.plan.outputs.dmg-commit }}
