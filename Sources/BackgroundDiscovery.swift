@@ -83,13 +83,13 @@ final class BackgroundDiscovery {
         directoryWatch = DirectoryWatch(paths: paths) { [weak self] changes, rescan in
             let changedPaths = changes.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
             Task { @MainActor [weak self] in
-                guard let self, workspaceObservation != nil else { return }
+                guard let self, self.workspaceObservation != nil else { return }
                 // Switch roots when an Applications folder is created or removed.
-                watchDirectories()
+                self.watchDirectories()
                 if rescan || roots.contains(where: { root in
                     changedPaths.contains { $0 == root.path || $0.hasPrefix(root.path + "/") }
-                }) || directoryWatch?.paths != paths {
-                    scanInstalled()
+                }) || self.directoryWatch?.paths != paths {
+                    self.scanInstalled()
                 }
             }
         }
