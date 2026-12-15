@@ -90,6 +90,22 @@ func testBackgroundPreference() {
            "the disabled setting survives reinitialization")
     expect(defaults.bool(forKey: "CloseFinderWindows"), true,
            "the background setting preserves existing preferences")
+
+    defaults.set(["com.example.original"], forKey: KeepOpen.key)
+    expect(BackgroundApps.protection(in: defaults).isEmpty, true, "no background protections by default")
+    BackgroundApps.setProtected("", true, in: defaults)
+    expect(BackgroundApps.protection(in: defaults).isEmpty, true, "missing protection ID is ignored")
+    BackgroundApps.setProtected("com.example.Widget", true, in: defaults)
+    BackgroundApps.setProtected("com.example.widget", true, in: defaults)
+    expect(BackgroundApps.protection(in: UserDefaults(suiteName: suite)!) == ["com.example.widget"],
+           true, "deduplicated background protection persists")
+    BackgroundApps.setEnabled(true, in: defaults)
+    BackgroundApps.setEnabled(false, in: defaults)
+    BackgroundApps.setEnabled(true, in: defaults)
+    expect(BackgroundApps.protection(in: defaults) == ["com.example.widget"], true, "re-enabling restores protection")
+    BackgroundApps.setProtected("com.example.Widget", false, in: defaults)
+    expect(BackgroundApps.protection(in: defaults).isEmpty, true, "case-insensitive protection removal")
+    expect(defaults.stringArray(forKey: KeepOpen.key) == ["com.example.original"], true, "general preference is preserved")
 }
 
 @MainActor
@@ -142,6 +158,8 @@ func testQuitRequests(alsoQuitBackgroundApps: Bool) {
     let anotherInstance = FakeQuitTarget(.regular, pid: 203, id: "com.example.editor")
     let keptID = "com.example.kept"
     let skipped = [
+        FakeQuitTarget(.accessory, pid: 216, id: "com.example.Background", eligible: true),
+        FakeQuitTarget(.regular, pid: 217, id: "com.example.Background"),
         FakeQuitTarget(.regular, pid: 204, id: keptID),
         FakeQuitTarget(.accessory, pid: 205, id: keptID, eligible: true),
         FakeQuitTarget(.accessory, pid: 206, id: "com.example.helper"),
@@ -160,7 +178,8 @@ func testQuitRequests(alsoQuitBackgroundApps: Bool) {
     requestQuits(skipped + [regular, regularMixedCase, firstWithoutPID, firstWithoutPID, secondWithoutPID,
                            accessory, duplicate, undelivered, undelivered, anotherInstance],
                  ownProcessIdentifier: ownPID, ownBundleIdentifier: ownBundleID,
-                 keptOpenBundleIDs: [keptID, "com.example.Mixed"], alsoQuitBackgroundApps: alsoQuitBackgroundApps)
+                 keptOpenBundleIDs: [keptID, "com.example.Mixed"], backgroundProtectedIDs: ["com.example.background"],
+                 alsoQuitBackgroundApps: alsoQuitBackgroundApps)
 
     expect(regular.quitRequests == 1, true, "\(mode): preserves the Dock request for an app without an ID")
     expect(regularMixedCase.quitRequests == 1, true, "\(mode): preserves exact Keep Open matching for Dock apps")
@@ -177,13 +196,13 @@ func testQuitRequests(alsoQuitBackgroundApps: Bool) {
 }
 
 @MainActor
-func testBackgroundMetadata() throws {
+func testBackgroundMetadata() async throws {
     let fm = FileManager.default
     let temp = fm.temporaryDirectory.appendingPathComponent("QuickQuitTests-\(UUID().uuidString)")
     let applications = temp.appendingPathComponent("Applications")
     defer { try? fm.removeItem(at: temp) }
 
-    func makeApp(_ path: String, id: String, backgroundOnly: Any = false) throws -> (URL, URL) {
+    func makeApp(_ path: String, id: String, backgroundOnly: Any = false, uiElement: Any = true) throws -> (URL, URL) {
         let app = temp.appendingPathComponent(path)
         let contents = app.appendingPathComponent("Contents")
         let programs = contents.appendingPathComponent("MacOS")
@@ -193,7 +212,7 @@ func testBackgroundMetadata() throws {
             "CFBundleIdentifier": id,
             "CFBundleExecutable": "Runner",
             "CFBundlePackageType": "APPL",
-            "LSUIElement": true,
+            "LSUIElement": uiElement,
             "LSBackgroundOnly": backgroundOnly,
         ]
         let plist = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
@@ -218,6 +237,23 @@ func testBackgroundMetadata() throws {
     expect(eligible("com.example.other", app, executable), false, "running and on-disk bundle IDs must agree")
     expect(eligible(id, app, executable.deletingLastPathComponent().appendingPathComponent("Other")), false,
            "running executable must be the declared executable")
+
+    let original = BackgroundApps.installedCandidates(in: [applications])
+    expect(original.map(\.id) == [id], true, "installed menu bar app appears without launching")
+    let (vendor, program) = try makeApp("Applications/Vendor 2.0/Widget.app", id: "com.example.widget")
+    _ = try makeApp("Applications/Unmarked.app", id: "com.example.unmarked", uiElement: false)
+    _ = try makeApp("Applications/UnknownUI.app", id: "com.example.unknownui", uiElement: ["YES"])
+    _ = try makeApp("Applications/Missing.app", id: "")
+    expect(eligible("com.example.widget", vendor, program), true, "vendor subfolders are eligible")
+    let refreshed = BackgroundApps.installedCandidates(in: [applications])
+    expect(Set(refreshed.map(\.id)) == [id, "com.example.widget"], true,
+           "rescan finds later installs and rejects missing or unsupported metadata")
+    let duplicate = BackgroundApps.Candidate(id: "com.example.Widget", url: app)
+    let catalog = BackgroundApps.catalog(installed: refreshed, running: [duplicate],
+                                         protected: ["com.example.widget", "com.example.removed"])
+    expect(catalog.count == 3, true, "catalog deduplicates identifiers and includes saved uninstalled entries")
+    expect(catalog.first == BackgroundApps.Candidate(id: "com.example.widget", url: app),
+           true, "running copy wins duplicate metadata")
 
     let excludedFixtures: [(path: String, id: String, backgroundOnly: Any, reason: String)] = [
         ("Applications/Timer.app/Contents/Library/LoginItems/Widget.app", "com.example.widget", false, "embedded login item"),
@@ -252,13 +288,62 @@ func testBackgroundMetadata() throws {
                                      executableURL: widget.appendingPathComponent("Contents/MacOS/Runner"),
                                      applicationDirectories: [redirectedRoot]), false,
            "rejects an Applications directory that resolves inside an application's login items")
+
+    var observed: Set<String> = []
+    let discovery = BackgroundDiscovery(directories: [applications]) { installed, _ in
+        observed = Set(installed.map(\.id))
+    }
+    defer { discovery.stop() }
+    func waitForDiscovery(_ id: String, present: Bool) async -> Bool {
+        let end = Date().addingTimeInterval(12)
+        while observed.contains(id) != present && Date() < end {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return observed.contains(id) == present
+    }
+    discovery.start()
+    expect(await waitForDiscovery(id, present: true), true, "live discovery publishes installed candidates")
+    let newID = "com.example.latearrival"
+    let (late, _) = try makeApp("Applications/New Vendor/Late Arrival.app", id: newID)
+    expect(await waitForDiscovery(newID, present: true), true, "filesystem changes trigger live discovery without a focus change")
+    try fm.removeItem(at: late)
+    expect(await waitForDiscovery(newID, present: false), true, "live discovery removes uninstalled candidates")
+}
+
+@MainActor
+func testBackgroundSettings() {
+    let suite = "QuickQuitTests.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    _ = NSApplication.shared
+    let controller = SettingsWindowController(defaults: defaults)
+    guard let root = controller.window?.contentView as? NSStackView,
+          let section = root.arrangedSubviews.compactMap({ $0 as? NSStackView }).first,
+          let count = section.arrangedSubviews.last as? NSTextField,
+          let toggle = root.arrangedSubviews.compactMap({ $0 as? NSButton })
+            .first(where: { $0.title == "Also quit background apps" })
+    else {
+        expect(false, true, "background Settings controls are present in the native window")
+        return
+    }
+    expect(section.isHidden, true, "native background section is hidden by default")
+    expect(count.stringValue == "0 background apps protected", true, "native protected count starts at zero")
+    BackgroundApps.setProtected("com.example.widget", true, in: defaults)
+    toggle.performClick(nil)
+    expect(section.isHidden, false, "enabling reveals the native background section")
+    expect(count.stringValue == "1 background app protected", true, "native count reflects saved selections")
+    toggle.performClick(nil)
+    expect(section.isHidden && BackgroundApps.protection(in: defaults) == ["com.example.widget"],
+           true, "hiding the native section preserves selections")
 }
 
 testBackgroundPreference()
 testQuitRequests(alsoQuitBackgroundApps: false)
 testQuitRequests(alsoQuitBackgroundApps: true)
+runQuickLookTests { expect($0, $1, $2) }
+testBackgroundSettings()
 do {
-    try testBackgroundMetadata()
+    try await testBackgroundMetadata()
 } catch {
     expect(false, true, "constructs isolated metadata fixtures (\(error.localizedDescription))")
 }

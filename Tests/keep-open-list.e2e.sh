@@ -104,48 +104,12 @@ limit osascript -e "tell application id \"$ID\" to activate" # brings the same w
 wait_listed local.quickquit.e2e.late || fail "an app installed while the window was open never appeared"
 log "ok    an app installed while the window is open appears when the window comes back to the front"
 
-# A Dock reopen with the window minimized must restore that window, not create a new one.
-window_count() {
-    limit osascript -e "tell application \"System Events\" to tell (first process whose bundle identifier is \"$ID\") to count every window"
-}
-is_minimized() {
-    limit osascript -e "tell application \"System Events\" to tell (first process whose bundle identifier is \"$ID\") to get miniaturized of window \"QuickQuit\""
-}
-window_id() {
-    limit osascript -e "tell application \"System Events\" to tell (first process whose bundle identifier is \"$ID\") to get id of window \"QuickQuit\""
-}
-read_state() { # prints "count id minimized", failing on a query error or an unexpected reply
-    local count id mini
-    count="$(window_count)" || fail "could not query the number of QuickQuit windows"
-    [[ "$count" =~ ^[0-9]+$ ]] || fail "unexpected QuickQuit window count: $count"
-    id="$(window_id)" || fail "could not query the Settings window ID"
-    [[ "$id" =~ ^[0-9]+$ ]] || fail "unexpected Settings window ID: $id"
-    mini="$(is_minimized)" || fail "could not query the minimized state of the Settings window"
-    [ "$mini" = true ] || [ "$mini" = false ] || fail "unexpected minimized state: $mini"
-    printf '%s %s %s\n' "$count" "$id" "$mini"
-}
-state="$(read_state)" || fail "could not read the window state before the Dock reopen"
-read -r count id mini <<<"$state"
-[ "$count" = 1 ] || fail "expected one QuickQuit window before the Dock reopen, found $count"
-[ "$mini" = false ] || fail "the Settings window was not visible before the Dock reopen"
-limit osascript -e "tell application \"System Events\" to tell (first process whose bundle identifier is \"$ID\")
-    set miniaturized of window \"QuickQuit\" to true
-end tell" || fail "could not minimize the Settings window"
-state="$(read_state)" || fail "could not read the window state after minimizing"
-read -r count id mini <<<"$state"
-[ "$mini" = true ] || fail "the Settings window did not minimize"
-open "$APP" # Dock-icon click while minimized
-for _ in $(seq 50); do
-    state="$(read_state 2>/dev/null)" || continue
-    read -r count now_id mini <<<"$state"
-    [ "$count" = 1 ] && [ "$now_id" = "$id" ] && [ "$mini" = false ] && break
-    sleep 0.2
-done
-state="$(read_state)" || fail "could not read the window state after the Dock reopen"
-read -r count now_id mini <<<"$state"
-[ "$count" = 1 ] || fail "Dock reopen while minimized left $count windows, expected 1"
-[ "$now_id" = "$id" ] || fail "Dock reopen while minimized created a replacement window ($id -> $now_id)"
-[ "$mini" = false ] || fail "Dock reopen while minimized did not restore the window"
+# System Events does not expose an instance ID for UI windows. Hold the original
+# Accessibility reference across the Dock reopen to verify identity and minimized state.
+# shellcheck disable=SC2086  # SWIFTFLAGS is intentionally split into words
+swiftc -swift-version 6 -parse-as-library -module-cache-path "$OUT/window-test-cache" ${SWIFTFLAGS:-} \
+    Tests/KeepOpenWindowE2E.swift -o "$OUT/KeepOpenWindowE2E"
+limit "$OUT/KeepOpenWindowE2E" "$ID" "$APP" | tee -a "$OUT/report.txt"
 log "ok    Dock reopen restores the minimized window instead of creating a new one"
 
 # Proof for the report: the window's own pixels. Needs Screen Recording permission; skipped without it.

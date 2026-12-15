@@ -43,6 +43,7 @@ At the end of a work session you may have a dozen apps open. macOS has no built-
 | Apps with unsaved changes | Show their usual save prompt. You can save, discard, or cancel |
 | Finder, the Dock, SystemUIServer, loginwindow, QuickQuit | Never asked to quit |
 | Finder windows | Left open, unless you turn on [Also close Finder windows](#close-finder-windows) |
+| Finder and Desktop Quick Look previews | Dismissed when [Accessibility access](#dismiss-quick-look-previews) is granted and macOS exposes the preview's close control |
 | Menu bar utilities | Left open by default. Eligible apps receive a normal quit request if you turn on [Also quit background apps](#quit-background-apps) |
 | Background-only services and embedded helpers | Excluded from the background option |
 | Apps on your [Keep Open list](#keep-apps-open) | Left alone |
@@ -198,7 +199,7 @@ The uninstallers run [`scripts/uninstall.sh`](scripts/uninstall.sh), which:
 
 ## Setup
 
-QuickQuit works without configuration or permissions. In Settings, you can [keep apps open](#keep-apps-open), [ask eligible background apps to quit](#quit-background-apps), or [close Finder's windows](#close-finder-windows). Closing Finder windows requires Automation permission. Look for QuickQuit's icon in the Dock after installation.
+QuickQuit can quit eligible apps without additional permissions. In Settings, you can [keep apps open](#keep-apps-open), [ask eligible background apps to quit](#quit-background-apps), or [close Finder's windows](#close-finder-windows). Finder window closing uses Automation, and [Quick Look dismissal](#dismiss-quick-look-previews) uses Accessibility. Look for QuickQuit's icon in the Dock after installation.
 
 If you added QuickQuit under **System Settings → General → Login Items** yourself, remove that entry. The LaunchAgent already handles startup.
 
@@ -229,9 +230,28 @@ Apps on the Keep Open list are never asked to quit. Changes take effect on the n
 
 ### Quit background apps
 
-Turn on **Also quit background apps** in Settings to include eligible menu bar apps when you press **Control+Shift+Q**. The setting is off by default. It takes effect on the next press and is saved across launches. Add apps you rely on to [Keep Open](#keep-apps-open) before enabling it. The shortcut may close important menu bar utilities, password managers, sync tools, and input-related apps.
+Turn on **Also quit background apps** in Settings to include eligible menu bar apps when you press **Control+Shift+Q**. The setting is off by default. The shortcut may close important menu bar utilities, password managers, sync tools, and input-related apps.
 
-QuickQuit limits this option to running accessory apps with a verifiable main executable and a standalone app bundle directly in `/Applications` or `~/Applications`. It skips Apple background apps, embedded login items, helpers, and services identified by their paths or bundle metadata.
+QuickQuit checks the running app's accessory policy and verifies its main executable and standalone bundle in `/Applications` or `~/Applications`, including vendor folders. It excludes Apple background apps, embedded login items, and recognizable helpers and services.
+
+#### Background Keep Open
+
+When background quitting is enabled, search **Background Keep Open** and check each app you want to protect. The list includes eligible running accessory apps and validated installed bundles that declare accessory launch behavior. Apps that only switch to accessory mode at runtime first appear when QuickQuit observes them running in that mode.
+
+Selections apply on the next shortcut press and survive restarts. Disabling background quitting hides the list and preserves the selections. A protected app stays open if it switches to regular Dock mode, even while background quitting is off. The general Keep Open list continues to protect its selected apps.
+
+Use `defaults write` to replace the list with the given bundle identifiers. An empty `-array` clears it.
+
+```sh
+defaults write local.quickquit.QuickQuit BackgroundKeepOpenBundleIDs -array com.example.utility com.example.timer
+defaults read local.quickquit.QuickQuit BackgroundKeepOpenBundleIDs
+```
+
+### Dismiss Quick Look previews
+
+**Control+Shift+Q** can dismiss Finder and Desktop Quick Look previews independently of **Also close Finder windows**. Finder keeps running, and ordinary Finder windows stay open when that setting is off.
+
+To enable dismissal, add or enable QuickQuit under **System Settings → Privacy & Security → Accessibility**. QuickQuit checks permission silently. If access is unavailable or macOS exposes no recognizable Quick Look close control, including in some fullscreen configurations, the shortcut continues and leaves the preview open.
 
 ### Close Finder windows
 
@@ -428,6 +448,7 @@ Still stuck? See [SUPPORT.md](SUPPORT.md).
 - QuickQuit reads the list of running apps locally and sends them normal quit requests. The settings window also reads the names and icons of the apps in your Applications folders; the Keep Open list stays in QuickQuit's local preferences.
 - It does not request Accessibility or Input Monitoring access, and nothing it does needs `sudo`.
 - If you turn on **Also close Finder windows** in Settings (off by default), QuickQuit sends Finder one Apple Event, "close every window", each time you press the shortcut. macOS asks for your permission (Automation) the first time. QuickQuit sends Finder nothing else and controls no other app this way.
+- With Accessibility access, QuickQuit inspects Finder's accessibility windows and presses the close button of an identified Quick Look panel.
 - Every installer compiles the app on your Mac. The result is ad-hoc signed and not notarized, so only install it from source you trust.
 - A global npm install runs the app setup through `postinstall`. Set `QUICKQUIT_SKIP_POSTINSTALL=1` or use `--ignore-scripts` to turn it off. The documented Bun install runs setup when you call `quickquit install`. See [What installation does](#what-installation-does).
 - To report a vulnerability, follow [SECURITY.md](SECURITY.md). Please do not open a public issue for security problems.

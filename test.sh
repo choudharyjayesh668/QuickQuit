@@ -8,6 +8,9 @@ cd "$(dirname "$0")"
 BUILD_DIR="${QUICKQUIT_BUILD_DIR:-build}"
 mkdir -p "$BUILD_DIR"
 # shellcheck disable=SC2086  # SWIFTFLAGS is intentionally split into words
-swiftc -swift-version 6 ${SWIFTFLAGS:-} Sources/QuitPolicy.swift Sources/BackgroundApps.swift Tests/main.swift \
+swiftc -swift-version 6 ${SWIFTFLAGS:-} Sources/QuitPolicy.swift Sources/BackgroundApps.swift \
+    Sources/KeepOpen.swift Sources/BackgroundDiscovery.swift Sources/SettingsWindow.swift \
+    Sources/FinderWindows.swift Sources/UpdateCheck.swift Sources/QuickLook.swift \
+    Tests/QuickLookTests.swift Tests/main.swift \
     -o "$BUILD_DIR/QuickQuitTests"
 "$BUILD_DIR/QuickQuitTests"

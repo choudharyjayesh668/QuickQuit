@@ -8,9 +8,11 @@ let launchedByAgent = CommandLine.arguments.contains("--launch-agent")
 @MainActor
 func quitOtherApps() {
     let me = NSRunningApplication.current
+    QuickLook.dismiss()
     // Read preferences on every press so settings apply without a restart.
     requestQuits(NSWorkspace.shared.runningApplications, ownProcessIdentifier: me.processIdentifier,
                  ownBundleIdentifier: me.bundleIdentifier, keptOpenBundleIDs: KeepOpen.load(),
+                 backgroundProtectedIDs: BackgroundApps.protection(),
                  alsoQuitBackgroundApps: BackgroundApps.isEnabled())
     FinderWindows.closeIfEnabled() // last: it can wait on a permission prompt
 }

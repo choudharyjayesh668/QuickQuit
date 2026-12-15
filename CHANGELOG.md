@@ -7,12 +7,17 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- Dedicated Background Keep Open list for protecting eligible menu bar applications.
+
 ### Changed
 
 - Point the npm package homepage to the official QuickQuit website.
 
 ### Fixed
 
+- Quick Look previews remaining open after triggering QuickQuit when Accessibility access and a supported preview close control are available.
 - Clicking QuickQuit's Dock icon while the Settings window is minimized now restores that window instead of creating a new one, so repeated reopening no longer leaves duplicate minimized windows in the Dock. Reopening also refreshes the Keep Open checkboxes and protected-app count after changes made from the Dock menu ([#21](https://github.com/choudharyjayesh668/QuickQuit/issues/21)).
 - The Keep apps open list now shows apps installed in subfolders, such as Adobe's and Cisco's apps in `/Applications/<Vendor>/`, and menu bar apps that can show a Dock icon, such as Wispr Flow, before they are first launched. The list also refreshes when the Settings window comes back to the front, so an app installed or launched while it is open appears without closing the window ([#20](https://github.com/choudharyjayesh668/QuickQuit/issues/20)).
 
