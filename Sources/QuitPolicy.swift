@@ -19,12 +19,14 @@ func shouldAskToQuit(
     ownProcessIdentifier: pid_t,
     ownBundleIdentifier: String?,
     keptOpenBundleIDs: Set<String>,
+    backgroundProtectedIDs: Set<String> = [],
     alsoQuitBackgroundApps: Bool = false,
     isEligibleBackgroundApp: @autoclosure () -> Bool = false
 ) -> Bool {
     guard processIdentifier != ownProcessIdentifier,
           bundleIdentifier != ownBundleIdentifier, // any other QuickQuit copy
-          !excludedBundleIDs.contains(bundleIdentifier ?? ""),
+          !excludedBundleIDs.contains(bundleIdentifier?.lowercased() ?? ""),
+          !(bundleIdentifier.map { backgroundProtectedIDs.contains($0.lowercased()) } ?? false),
           !(bundleIdentifier.map(keptOpenBundleIDs.contains) ?? false)
     else { return false }
 
@@ -49,13 +51,15 @@ protocol QuitRequestTarget: Hashable {
 
 @MainActor
 func requestQuits<App: QuitRequestTarget>(_ apps: [App], ownProcessIdentifier: pid_t, ownBundleIdentifier: String?,
-                                         keptOpenBundleIDs: Set<String>, alsoQuitBackgroundApps: Bool) {
+                                         keptOpenBundleIDs: Set<String>, backgroundProtectedIDs: Set<String> = [],
+                                         alsoQuitBackgroundApps: Bool) {
     var requested: Set<App> = []
     for app in apps {
         let pid = app.processIdentifier
         guard shouldAskToQuit(activationPolicy: app.activationPolicy, processIdentifier: pid,
                               bundleIdentifier: app.bundleIdentifier, ownProcessIdentifier: ownProcessIdentifier,
                               ownBundleIdentifier: ownBundleIdentifier, keptOpenBundleIDs: keptOpenBundleIDs,
+                              backgroundProtectedIDs: backgroundProtectedIDs,
                               alsoQuitBackgroundApps: alsoQuitBackgroundApps,
                               isEligibleBackgroundApp: app.isEligibleBackgroundApp),
               !app.isTerminated, requested.insert(app).inserted

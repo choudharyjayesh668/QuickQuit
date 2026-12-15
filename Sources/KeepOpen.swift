@@ -22,14 +22,9 @@ enum KeepOpen {
     static func catalog() -> [AppEntry] {
         let fm = FileManager.default
         let kept = load()
-        let dirs = ["/Applications", "/System/Applications", NSHomeDirectory() + "/Applications"]
-        // Subfolders too: Adobe, Cisco and others install into /Applications/<Vendor>/….app.
-        var urls = dirs.flatMap { dir -> [URL] in
-            guard let items = fm.enumerator(at: URL(fileURLWithPath: dir), includingPropertiesForKeys: nil,
-                                            options: [.skipsPackageDescendants, .skipsHiddenFiles])
-            else { return [] }
-            return items.compactMap { $0 as? URL }.filter { $0.pathExtension == "app" }
-        }
+        let dirs = [URL(fileURLWithPath: "/Applications"), URL(fileURLWithPath: "/System/Applications"),
+                    fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications")]
+        var urls = applicationBundleURLs(in: dirs)
         let running = NSWorkspace.shared.runningApplications
         let dockURLs = running.filter { $0.activationPolicy == .regular }.compactMap(\.bundleURL)
         let backgroundURLs = running.filter {
@@ -62,6 +57,16 @@ enum KeepOpen {
     private static func flag(_ bundle: Bundle, _ key: String) -> Bool {
         let value = bundle.object(forInfoDictionaryKey: key)
         return value as? Bool ?? ["1", "YES", "true"].contains(value as? String ?? "")
+    }
+}
+
+/// Search vendor folders without entering app bundles or other packages.
+func applicationBundleURLs(in directories: [URL]) -> [URL] {
+    directories.flatMap { directory -> [URL] in
+        guard let items = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil,
+                                                        options: [.skipsPackageDescendants, .skipsHiddenFiles])
+        else { return [] }
+        return items.compactMap { $0 as? URL }.filter { $0.pathExtension.lowercased() == "app" }
     }
 }
 
