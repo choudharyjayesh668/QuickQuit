@@ -7,14 +7,20 @@
 # these builds as notarized or Apple-approved.
 #
 # The source is the published npm package for the release version, not the tag's
-# checkout, so the .dmg and `npm install -g quickquit` are the same code. The
-# maintainer publishes the release before running `bun publish`, so the first
-# step waits for that version to appear on npm.
+# checkout, so the .dmg and `npm install -g quickquit` are the same code.
 name: Release DMG
 
 on:
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      commit:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       version:
@@ -23,10 +29,10 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-dmg-${{ github.event.release.tag_name || inputs.version || 'latest' }}
+  group: quickquit-release-dmg
   cancel-in-progress: false
 
 jobs:
@@ -36,12 +42,14 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
+      commit: ${{ steps.version.outputs.commit }}
     steps:
       - name: Work out which version to package
         id: version
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
           version="$INPUT_VERSION"
@@ -56,10 +64,19 @@ jobs:
             exit 1
           fi
           echo "Packaging quickquit@$version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
-      # The release is published before `bun publish`, so npm can trail the tag
-      # by a few minutes. Wait up to 30 minutes rather than build the wrong code.
+          ref="refs/tags/v$version"
+          refs="$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "$ref" "$ref^{}")"
+          commit="$(awk -v ref="$ref" '$2 == ref {direct = $1} $2 == ref "^{}" {peeled = $1} END {print (peeled ? peeled : direct)}' <<< "$refs")"
+          if [ -n "$INPUT_COMMIT" ] && [ "$commit" != "$INPUT_COMMIT" ]; then
+            echo "::error::v$version does not resolve to the release commit."
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "tag=v$version"
+            echo "commit=$commit"
+          } >> "$GITHUB_OUTPUT"
+      # Allow time for npm registry propagation. Always use the requested version.
       - name: Wait for that version to reach npm
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -95,7 +112,7 @@ jobs:
       VERSION: ${{ needs.resolve.outputs.version }}
     steps:
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
       - name: Download the published npm package
@@ -110,7 +127,7 @@ jobs:
       # one half of the universal app the packaging job merges.
       - name: Build QuickQuit.app
         env:
-          QUICKQUIT_COMMIT: ${{ github.sha }}
+          QUICKQUIT_COMMIT: ${{ needs.resolve.outputs.commit }}
           QUICKQUIT_BUILD_DIR: ${{ runner.temp }}/build
         run: |
           set -euo pipefail
@@ -139,24 +156,28 @@ jobs:
           cd "$RUNNER_TEMP/build"
           tar -czf "$RUNNER_TEMP/QuickQuit-${{ matrix.arch }}.tar.gz" QuickQuit.app
       - name: Upload the app
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: app-${{ matrix.arch }}
           path: ${{ runner.temp }}/QuickQuit-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
+          overwrite: true
 
   dmg:
     name: Package and attach the .dmg
     needs: [resolve, build]
     runs-on: macos-15
+    permissions:
+      contents: write
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
       TAG: ${{ needs.resolve.outputs.tag }}
     steps:
       - name: Collect both builds
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
         with:
           path: ${{ runner.temp }}/apps
+          pattern: app-*
       # One universal app, so the release has a single download that runs on both
       # Apple silicon and Intel Macs.
       - name: Unpack both builds
@@ -214,6 +235,7 @@ jobs:
       - name: Attach the .dmg to the release
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUIRE_RELEASE: ${{ inputs.commit != '' }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
@@ -222,14 +244,18 @@ jobs:
             gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
               "QuickQuit-$VERSION.dmg" "QuickQuit-$VERSION.dmg.sha256" QuickQuit.dmg
             echo "Attached QuickQuit-$VERSION.dmg to $TAG"
+          elif [ "$REQUIRE_RELEASE" = true ]; then
+            echo "::error::Could not reach the GitHub release for $TAG. Re-run the DMG job."
+            exit 1
           else
             echo "No release for $TAG yet, so the .dmg stays on this run's artifacts."
           fi
       - name: Keep the .dmg on the run
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: QuickQuit-${{ needs.resolve.outputs.version }}-dmg
           path: |
             ${{ runner.temp }}/QuickQuit-${{ needs.resolve.outputs.version }}.dmg
             ${{ runner.temp }}/QuickQuit-${{ needs.resolve.outputs.version }}.dmg.sha256
           if-no-files-found: error
+          overwrite: true

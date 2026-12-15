@@ -165,6 +165,8 @@ fix: wait for launchd to unload the agent before reinstalling
 
 Keep the summary under about 72 characters. Reference related issues in the body, for example `Fixes #12`.
 
+Release automation reads the commits that land on `main`. When squash-merging, use a Conventional Commit as the squash title, such as `fix(settings): restore the minimized window`. Mark breaking changes with `!` before the colon or a `BREAKING CHANGE:` footer. Keep Git's `This reverts commit <SHA>` line in a revert, or use `Reverts: <SHA>` in the squash commit body so the workflow can identify the original change.
+
 ## Coding standards
 
 Project principles:
@@ -394,22 +396,29 @@ The project's own AI usage is disclosed in the [README](README.md#ai-usage-discl
 
 ## Versioning and releases
 
-QuickQuit follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`.
+The [npm release workflow](.github/workflows/npm-release.yml) runs hourly on this repository's `main` branch. It waits for at least 24 hours after the latest non-release change on `main`, using both Git commit time and GitHub's recorded branch arrival time. A push resets the clock, including documentation-only and backdated commits. If GitHub has yet to report the push, the workflow waits for a later run. Scheduled runs may also start later when GitHub Actions is busy.
 
-- The version number lives in the `version` field of [package.json](package.json). `build.sh` reads it and writes it into the app's `Info.plist`, and it is also the version of the npm package.
-- Notable changes are recorded in [CHANGELOG.md](CHANGELOG.md).
-- Contributors should not change the version number. The maintainer does that when preparing a release.
+The workflow reads Conventional Commits since the highest stable `vMAJOR.MINOR.PATCH` tag reachable from `main`. A breaking change bumps the major version, `feat` bumps the minor version, and `fix` bumps the patch version. The highest applicable bump wins. Other commit types, including `docs`, `chore`, `test`, `ci`, and `style`, contribute only when they declare a breaking change. Git reverts and `Reverts: <SHA>` footers cancel unreleased changes, and reverting a revert restores the original change. Use a referenced revert so the workflow can recognize it when other changes are also present.
 
-Release steps for the maintainer:
+Add user-facing changes to the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md). The workflow moves those entries into a dated version section and uses them in the GitHub release. It uses qualifying commit summaries when the section is empty. The workflow also updates [package.json](package.json), which supplies the version for the npm package, CLI, and native app.
 
-1. Update `version` in `package.json` and move the `Unreleased` entries in `CHANGELOG.md` under the new version and date.
-2. Build on a supported Mac, then test installation, start at login, relaunch, shortcut registration, and uninstallation with all important work saved.
-3. Check what would be published with `bun pm pack --dry-run`. The file list should include `Sources/`, `scripts/`, `bin/`, `lib/`, `Tools/`, `QuickQuit.png`, `build.sh`, `package.json`, the README, and the license.
-4. Commit, tag the commit `vMAJOR.MINOR.PATCH`, and push the tag.
-5. Publish a GitHub release with notes that state the supported macOS versions and known limitations.
-6. Run `bun publish` from the repository to publish to the npm registry. The `prepublishOnly` script runs `bun run test` first and stops the publish if the tests fail. npm users can continue to install with npm and Node.js.
+The release candidate passes the Bun and Swift checks, signed macOS build, package checks, and real install, reinstall and uninstall tests on a disposable GitHub-hosted Mac. After checking that `main` still points to the tested source, the workflow pushes `chore(release): vX.Y.Z`, publishes the exact tested tarball to npm, pushes the matching tag, and creates the GitHub release. The existing DMG workflow then builds the ad-hoc signed download.
 
-Only the maintainer publishes releases and npm packages. Builds are ad-hoc signed and must not be described as notarized or Apple-approved.
+### Set up npm Trusted Publishing
+
+1. In the GitHub repository, open **Settings → Environments** and create `npm-release`. Under **Deployment branches and tags**, choose **Selected branches and tags** and allow only the `main` branch. This binds npm authorization to the production environment.
+2. As a maintainer of the existing `quickquit` package, open **npmjs.com → Packages → quickquit → Settings → Trusted publishing** and add a **GitHub Actions** publisher.
+3. Enter `choudharyjayesh668` as the organization or user, `QuickQuit` as the repository, `npm-release.yml` as the workflow filename, and `npm-release` as the environment. Enable **Allow npm publish** and leave **Allow npm dist-tag** disabled. Save the publisher. [npm Trusted Publishing documentation](https://docs.npmjs.com/trusted-publishers/)
+4. Keep 2FA enabled. The GitHub-hosted publish job uses npm's short-lived OIDC authentication and generates provenance for this public package. The repository needs no npm secret. The first successful publish must occur within two days of saving the publisher, so configure it when the first release is expected within that window.
+
+### Run, pause, or recover a release
+
+- To start a fresh run, open **Actions → npm release → Run workflow**, select `main`, and run it. Manual runs use the same 24-hour gate. After a failure, use a fresh run from `main` so it can see any release commit or tag written by the earlier attempt.
+- To pause new scheduled and manual attempts, set the repository Actions variable `NPM_RELEASES_PAUSED` to `true` in **Settings → Secrets and variables → Actions → Variables**. Remove it or set it to `false` to resume. Cancel an in-progress run separately if needed.
+- If checks fail or `main` advances during validation, the next run recalculates the candidate. If branch protection rejects the release commit, publishing stops. Direct automation requires repository rules to permit the workflow's `GITHUB_TOKEN` to push the release commit to `main` and create the release tag. Keep the existing rules in place and resolve the release process with maintainers if the rules prohibit those writes.
+- If the version commit was pushed but npm publishing failed, fix the Trusted Publisher or registry issue and run again. The existing release commit identifies the same version and the SHA-512 integrity of the validated archive. The workflow rebuilds and verifies that exact package before retrying the publish. Later commits restart the clock and are eligible for the following version. If npm already has the matching archive, the workflow resumes at the Git tag and GitHub release.
+- A conflicting tag or npm archive stops the workflow for maintainer review. If a qualifying change was reverted after the version commit and the package is still unpublished, first verify that npm and GitHub have no release for that version, then revert the release metadata commit through your normal review process and retry. A published npm version stays immutable.
+- If npm and the GitHub release succeeded but a DMG asset is missing, an eligible run with no new npm release due retries the latest managed release's DMG. You can also rerun the failed job or dispatch **Release DMG** with the published version. For local verification use `node --test Tests/npm-release.test.js` and `bash .github/scripts/validate-npm-release.sh /absolute/path/quickquit.tgz --skip-desktop`.
 
 ## License
 
