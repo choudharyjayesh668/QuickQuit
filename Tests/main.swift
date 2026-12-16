@@ -290,7 +290,9 @@ func testBackgroundMetadata() async throws {
            "rejects an Applications directory that resolves inside an application's login items")
 
     var observed: Set<String> = []
+    var publications = 0
     let discovery = BackgroundDiscovery(directories: [applications]) { installed, _ in
+        publications += 1
         observed = Set(installed.map(\.id))
     }
     defer { discovery.stop() }
@@ -301,7 +303,18 @@ func testBackgroundMetadata() async throws {
         }
         return observed.contains(id) == present
     }
+    for _ in 0..<100 {
+        discovery.start()
+        discovery.start()
+        discovery.stop()
+        discovery.stop()
+    }
+    expect(publications == 100, true, "starting twice publishes once per session")
+    let stopped = publications
+    try? await Task.sleep(for: .milliseconds(150))
+    expect(publications == stopped, true, "stopped discovery ignores queued callbacks")
     discovery.start()
+    expect(observed.isEmpty, true, "a stopped scan cannot populate the next session")
     expect(await waitForDiscovery(id, present: true), true, "live discovery publishes installed candidates")
     let newID = "com.example.latearrival"
     let (late, _) = try makeApp("Applications/New Vendor/Late Arrival.app", id: newID)
