@@ -4,6 +4,17 @@ on:
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
+    inputs:
+      emergency:
+        description: 'Skip only the 24-hour wait for the v1.5.1 crash fix'
+        type: boolean
+        required: false
+        default: false
+      expected_version:
+        description: 'Emergency only — enter 1.5.1 to confirm the computed version'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -42,6 +53,8 @@ jobs:
       - name: Calculate the release or detect an interrupted one
         id: plan
         env:
+          EMERGENCY: ${{ inputs.emergency }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
           GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/npm-release.js plan
 
