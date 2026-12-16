@@ -64,14 +64,32 @@ function published(version, actual, expected) {
     return true;
 }
 
-async function planRelease({ source, now, readRef, registry, release, activity }) {
+async function planRelease(options) {
+    const { emergency = '', expectedVersion = '', event } = options;
+    if (emergency === '' || emergency === 'false') {
+        if (expectedVersion !== '') throw new Error('Expected version requires emergency mode.');
+        return calculatePlan(options, false);
+    }
+    if (emergency !== 'true' || event !== 'workflow_dispatch' || !allowed(options)) {
+        throw new Error('Emergency release requires manual dispatch on the original main branch.');
+    }
+    if (expectedVersion !== '1.5.1') throw new Error('Emergency release requires expected version 1.5.1.');
+    const plan = await calculatePlan(options, true);
+    // Pin every publishing and recovery path without overriding the computed bump.
+    if (plan.version !== expectedVersion) {
+        throw new Error(plan.reason || 'Computed release does not match the expected version.');
+    }
+    return plan;
+}
+
+async function calculatePlan({ source, now, readRef, registry, release, activity }, skipWait) {
     if (readRef(MAIN) !== source) return { reason: 'This run is for an older main commit.' };
     const firstParent = commits('--first-parent', source);
     const lastChange = firstParent.find(commit => !managed(commit));
     if (!lastChange) return { reason: 'No non-release commit on main.' };
     const arrivals = (await activity()).filter(entry => entry.before !== entry.after && entry.after === lastChange.sha);
     if (!arrivals.length) return { reason: 'Waiting for GitHub to report the latest non-release commit on main.' };
-    if (!quietPeriod(lastChange.time, arrivals.map(entry => Date.parse(entry.timestamp ?? entry.pushed_at)), now)) {
+    if (!skipWait && !quietPeriod(lastChange.time, arrivals.map(entry => Date.parse(entry.timestamp ?? entry.pushed_at)), now)) {
         return { reason: 'Main has not been quiet for 24 hours.' };
     }
 
@@ -230,7 +248,11 @@ async function main() {
             '--verify-tag', '--title', tag, '--notes-file', '-'], { input: notes, stdio: ['pipe', 'inherit', 'inherit'] }),
     };
     if (command === 'plan') {
-        const plan = await planRelease({ source: git('rev-parse', 'HEAD').trim(), now: Date.now(), ...services });
+        const plan = await planRelease({
+            source: git('rev-parse', 'HEAD').trim(), now: Date.now(), ...services,
+            repository: env.GITHUB_REPOSITORY, ref: env.GITHUB_REF, event: env.GITHUB_EVENT_NAME,
+            emergency: env.EMERGENCY, expectedVersion: env.EXPECTED_VERSION,
+        });
         if (plan.reason) return process.stdout.write(`${plan.reason}\n`);
         output('mode', plan.mode);
         output('plan', JSON.stringify(plan));

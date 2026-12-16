@@ -7,6 +7,10 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed a crash when Settings lost focus or was minimized while Background Keep Open was enabled.
+
 ## [1.5.0] - 2026-12-16
 
 ### Added

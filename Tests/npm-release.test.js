@@ -67,9 +67,9 @@ function fixture(t, { tagged = true, notes = changelog } = {}) {
         publish: async path => versions.set('1.4.1', archiveIntegrity(path)),
         createRelease: async (tag, body) => releases.set(tag.slice(1), { body }),
     };
-    async function plan() {
+    async function plan(options = {}) {
         git('fetch', '-q', '--tags', 'origin');
-        return planRelease({ source: git('rev-parse', 'HEAD').trim(), now, ...ports });
+        return planRelease({ source: git('rev-parse', 'HEAD').trim(), now, ...ports, ...options });
     }
     function revert(sha, merge = false) {
         const date = new Date(now - 25 * hour).toISOString();
@@ -90,6 +90,47 @@ for (const [label, age, expected] of [['23 hours 59 minutes', 24 * hour - 60_000
         assert.equal((await repo.plan()).mode, expected);
     });
 }
+
+const emergency = {
+    repository: REPOSITORY, ref: MAIN, event: 'workflow_dispatch', emergency: 'true', expectedVersion: '1.5.1',
+};
+
+function recentPatch(t) {
+    const repo = fixture(t);
+    writeFileSync('package.json', JSON.stringify({ name: 'quickquit', version: '1.5.0' }));
+    repo.commit('Previous release');
+    git('tag', 'v1.5.0');
+    repo.commit('fix(settings): prevent a crash when minimizing Settings', { age: hour });
+    repo.sync();
+    return repo;
+}
+
+test('only the explicit emergency dispatch skips the 24-hour wait', async t => {
+    const repo = recentPatch(t);
+    for (const event of ['schedule', 'workflow_dispatch']) {
+        assert.match((await repo.plan({ ...emergency, event, emergency: 'false', expectedVersion: '' })).reason, /quiet/);
+    }
+    const plan = await repo.plan(emergency);
+    assert.equal(plan.mode, 'new');
+    assert.equal(plan.version, '1.5.1');
+    repo.versions.set('1.5.1', 'another archive');
+    await assert.rejects(repo.plan(emergency), /npm already has/);
+    repo.arrivals.length = 0;
+    await assert.rejects(repo.plan(emergency), /Waiting for GitHub/);
+});
+
+test('emergency dispatch rejects other repositories, refs, events and unexpected versions', async t => {
+    const repo = recentPatch(t);
+    for (const override of [
+        { repository: 'fork/QuickQuit' }, { ref: 'refs/heads/develop' }, { event: 'schedule' },
+        { expectedVersion: '' }, { expectedVersion: '1.5.2' }, { expectedVersion: '1.5.1\n' },
+    ]) {
+        await assert.rejects(repo.plan({ ...emergency, ...override }));
+    }
+    repo.commit('feat: unrelated new feature', { age: hour });
+    repo.sync();
+    await assert.rejects(repo.plan(emergency));
+});
 
 test('a new non-release commit resets the clock even if it is documentation', async t => {
     const repo = fixture(t);
@@ -463,6 +504,10 @@ for (const command of ['test', 'build']) {
 
 test('workflow serializes runs and gates writes and publishing on validation', () => {
     const workflow = readFileSync(join(root, '.github/workflows/npm-release.yml'), 'utf8');
+    assert.match(workflow, /workflow_dispatch:\n    inputs:\n      emergency:[\s\S]*?type: boolean[\s\S]*?default: false/);
+    assert.match(workflow, /expected_version:[\s\S]*?type: string/);
+    assert.match(workflow, /inputs\.emergency/);
+    assert.match(workflow, /inputs\.expected_version/);
     assert.match(workflow, /group: quickquit-npm-release\n  cancel-in-progress: false/);
     assert.match(workflow, /commit:\n    needs: \[plan, validate\]/);
     assert.match(workflow, /needs.validate.result == 'success'/);

@@ -6,8 +6,9 @@ import CoreServices
 final class BackgroundDiscovery {
     private let directories: [URL]
     private let update: ([BackgroundApps.Candidate], [BackgroundApps.Candidate]) -> Void
+    private var session: UUID?
     private var workspaceObservation: NSKeyValueObservation?
-    private var policyObservations: [NSRunningApplication: NSKeyValueObservation] = [:]
+    private var policyObservations: [NSRunningApplication: PolicyObservation] = [:]
     private var directoryWatch: DirectoryWatch?
     private var fallbackTimer: Timer?
     private var scanning = false
@@ -21,17 +22,23 @@ final class BackgroundDiscovery {
     }
 
     func start() {
-        guard workspaceObservation == nil else { return }
+        guard session == nil else { return }
+        let id = UUID()
+        session = id
         workspaceObservation = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
-            Task { @MainActor [weak self] in self?.refreshRunning() }
+            Task { @MainActor [weak self] in self?.refreshRunning(in: id) }
         }
-        watchDirectories()
-        refreshRunning()
-        scanInstalled()
+        watchDirectories(in: id)
+        refreshRunning(in: id)
+        scanInstalled(in: id)
     }
 
     func stop() {
+        guard session != nil else { return }
+        session = nil
+        workspaceObservation?.invalidate()
         workspaceObservation = nil
+        for observation in policyObservations.values { observation.invalidate() }
         policyObservations.removeAll()
         directoryWatch = nil
         fallbackTimer?.invalidate()
@@ -39,20 +46,24 @@ final class BackgroundDiscovery {
         rescanRequested = false
     }
 
-    private func refreshRunning() {
-        guard workspaceObservation != nil else { return }
+    private func refreshRunning(in id: UUID) {
+        guard session == id else { return }
         let apps = NSWorkspace.shared.runningApplications
         let running = Set(apps)
-        policyObservations = policyObservations.filter { running.contains($0.key) }
+        for app in policyObservations.keys where !running.contains(app) {
+            policyObservations.removeValue(forKey: app)?.invalidate()
+        }
         for app in apps where policyObservations[app] == nil {
-            policyObservations[app] = app.observe(\.activationPolicy) { [weak self] _, _ in
-                Task { @MainActor [weak self] in self?.refreshRunning() }
+            let token = app.observe(\.activationPolicy) { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.refreshRunning(in: id) }
             }
+            policyObservations[app] = PolicyObservation(app, token)
         }
         update(installed, BackgroundApps.runningCandidates(apps))
     }
 
-    private func scanInstalled() {
+    private func scanInstalled(in id: UUID) {
+        guard session == id else { return }
         guard !scanning else {
             rescanRequested = true
             return
@@ -64,17 +75,24 @@ final class BackgroundDiscovery {
             }.value
             guard let self else { return }
             scanning = false
+            // Only one disk scan runs at a time, even across rapid focus changes.
+            guard session == id else {
+                if let current = session, rescanRequested {
+                    rescanRequested = false
+                    scanInstalled(in: current)
+                }
+                return
+            }
             installed = entries
-            guard workspaceObservation != nil else { return }
-            refreshRunning()
-            if rescanRequested {
+            refreshRunning(in: id)
+            if session == id, rescanRequested {
                 rescanRequested = false
-                scanInstalled()
+                scanInstalled(in: id)
             }
         }
     }
 
-    private func watchDirectories() {
+    private func watchDirectories(in id: UUID) {
         let roots = directories.map { $0.resolvingSymlinksInPath() }
         let paths = roots.map { root in
             FileManager.default.fileExists(atPath: root.path) ? root.path : root.deletingLastPathComponent().path
@@ -83,13 +101,13 @@ final class BackgroundDiscovery {
         directoryWatch = DirectoryWatch(paths: paths) { [weak self] changes, rescan in
             let changedPaths = changes.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
             Task { @MainActor [weak self] in
-                guard let self, self.workspaceObservation != nil else { return }
+                guard let self, self.session == id else { return }
                 // Switch roots when an Applications folder is created or removed.
-                self.watchDirectories()
+                self.watchDirectories(in: id)
                 if rescan || roots.contains(where: { root in
                     changedPaths.contains { $0 == root.path || $0.hasPrefix(root.path + "/") }
                 }) || self.directoryWatch?.paths != paths {
-                    self.scanInstalled()
+                    self.scanInstalled(in: id)
                 }
             }
         }
@@ -104,13 +122,33 @@ final class BackgroundDiscovery {
                     return
                 }
                 MainActor.assumeIsolated {
-                    self.watchDirectories()
-                    self.scanInstalled()
+                    guard self.session == id else { return }
+                    self.watchDirectories(in: id)
+                    self.scanInstalled(in: id)
                 }
             }
             fallbackTimer?.tolerance = 1
         }
     }
+}
+
+// Dictionary keys can be destroyed before values. Keep the observed object
+// alive independently until KVO has detached, including during owner teardown.
+private final class PolicyObservation {
+    private let app: NSRunningApplication
+    private var token: NSKeyValueObservation?
+
+    init(_ app: NSRunningApplication, _ token: NSKeyValueObservation) {
+        self.app = app
+        self.token = token
+    }
+
+    func invalidate() {
+        withExtendedLifetime(app) { token?.invalidate() }
+        token = nil
+    }
+
+    deinit { invalidate() }
 }
 
 private final class DirectoryWatch {
