@@ -7,6 +7,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-16
+
 ### Added
 
 - Dedicated Background Keep Open list for protecting eligible menu bar applications.
@@ -79,7 +81,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Build and test scripts support `QUICKQUIT_BUILD_DIR`.
 - Package version is managed through `package.json`.
 
-[Unreleased]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/choudharyjayesh668/QuickQuit/compare/v1.1.0...v1.2.0
