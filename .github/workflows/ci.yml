@@ -58,7 +58,7 @@ jobs:
         run: bun pm pack --dry-run
       # Node.js 18 is the oldest runtime supported for npm installs.
       - name: Set up Node.js 18
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: 18
       - name: Verify Node.js 18 compatibility
