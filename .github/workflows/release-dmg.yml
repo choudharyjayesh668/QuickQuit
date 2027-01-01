@@ -156,7 +156,7 @@ jobs:
           cd "$RUNNER_TEMP/build"
           tar -czf "$RUNNER_TEMP/QuickQuit-${{ matrix.arch }}.tar.gz" QuickQuit.app
       - name: Upload the app
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-${{ matrix.arch }}
           path: ${{ runner.temp }}/QuickQuit-${{ matrix.arch }}.tar.gz
@@ -251,7 +251,7 @@ jobs:
             echo "No release for $TAG yet, so the .dmg stays on this run's artifacts."
           fi
       - name: Keep the .dmg on the run
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: QuickQuit-${{ needs.resolve.outputs.version }}-dmg
           path: |
