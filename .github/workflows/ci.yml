@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
       - name: Check shell syntax
@@ -75,7 +75,7 @@ jobs:
       SWIFTFLAGS: -warnings-as-errors
     steps:
       - name: Check out source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
       - name: Show tool versions
@@ -118,7 +118,7 @@ jobs:
       QUICKQUIT_PACKAGE_MANAGER: ${{ matrix.manager }}
     steps:
       - name: Check out source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
       - name: Set up Bun
         if: matrix.manager == 'bun'
         uses: oven-sh/setup-bun@v2
